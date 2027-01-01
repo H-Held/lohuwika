@@ -5,7 +5,7 @@
 //! had no way past a node voltage `L di/dt` that jumps at any step size.
 //! References: the runs without `rs` (LoHuWiKa#252), and volt-seconds by hand. Limits 1 %.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, SOLVERS};
 

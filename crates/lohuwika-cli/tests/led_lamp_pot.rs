@@ -4,14 +4,19 @@
 //! `generic_potentiometer` (LoHuWiKa#234): `ctl234_cNN` is check CNN of the ticket.
 //! Reference values: `data/led_lamp_pot/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 
+use balance::{
+    broken, closes, detected, energy, every_row, inner, into, kcl, probes, square, Checked, Flow,
+    OPEN,
+};
 use part_file::{
-    close, finite, last, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+    close, finite, last, reference, refused, refused_by_limit, refuses_a_vendor_id, run, signal,
+    table, value, Case, PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -375,25 +380,230 @@ fn ctl234_c47_lamp_without_voltage() {
     assert!(t.col("s(x1.temp_filament)").iter().all(ambient));
 }
 
+/// The LED at 5 V with 150 Ohm.
+fn led_at_5_v(set: &str, stim: &str) -> String {
+    let probes = probes(&["a", "k"]);
+    format!("V1 b 0 5\nR1 b a 150\nX1 a 0 generic_led {set}\n{stim}\n{probes}\n.tran 10u 1m")
+}
+
+/// The LED takes power, gives no negative light, and in the steady state fulfils the diode
+/// equation and `temperature = ambient + power * r_th`.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn led_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["a", "k"], 1e-6, OPEN)?;
+    let (v, i, light) = (t.col("v(a)"), into(t, "a"), signal(t, "light_rel"));
+    every_row(t, "LED takes power", |k| v[k] * i[k] >= -v[k] * OPEN)?;
+    every_row(t, "light", |k| light[k] >= 0.0)?;
+    let (warm, hot) = (signal(t, "ambient_temp"), signal(t, "temp_junction"));
+    let rise = v[0] * i[0] * c.value_if("thermal", "r_th");
+    let terms = [("junction", hot[0]), ("ambient", -warm[0]), ("rise", -rise)];
+    closes("LED heat", &terms, 1e-6, 0.0)?;
+    let (n, r_s) = (c.value("n_ideality") * 0.02585, c.value("r_series"));
+    let mut junction = v[0] - i[0] * r_s;
+    if c.has("datasheet_point") {
+        let i_f = c.value("i_f");
+        junction -= c.value("v_f") - i_f * r_s - n * (i_f / c.value("i_s")).ln();
+    }
+    if c.has("thermal") {
+        junction -= c.value("tc_vf") * (hot[0].min(300.0) - 25.0);
+    }
+    let diode = c.value("i_s") * (junction / n).exp_m1();
+    closes(
+        "diode equation",
+        &[("i", i[0]), ("diode", -diode)],
+        1e-6,
+        OPEN,
+    )
+}
+
+/// LoHuWiKa#385 C1: a strip that is dark at its nominal voltage stops before the run.
+#[test]
+fn ctl385_c01_nominal_voltage_not_above_the_knee() {
+    for set in [
+        "v_nominal=1",
+        "v_nominal=9",
+        "v_knee=12",
+        "v_knee=30",
+        "v_nominal=24 v_knee=24",
+    ] {
+        refused_by_limit(STRIP, "v_knee_below_v_nominal", &strip(set, ""));
+    }
+}
+
+/// LoHuWiKa#385 C2: a knee just below the nominal voltage is valid, and so is a supply below
+/// the knee.
+#[test]
+fn ctl385_c02_nominal_voltage_above_the_knee() {
+    let t = table(&strip("r_rail=0 v_knee=11.99", ""));
+    close(-last(&t, "i(v1)"), 1.2, 1e-3);
+    let t = table(&strip("v_nominal=24 v_knee=18", ""));
+    assert!(last(&t, "i(v1)").abs() <= 1e-9);
+}
+
+/// The strip gives its power to the rails and to the LEDs, which take no more than their
+/// current at the full voltage.
+fn strip_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["vplus", "gnd"], 1e-6, 10.0 * OPEN)?;
+    let (v, i) = (t.col("v(a)"), into(t, "vplus"));
+    let r = (c.value("r_rail") * c.value("length") / 4.0).max(1e-6);
+    let share = c.value("i_per_metre") * c.value("length") / 4.0 * c.value("brightness");
+    let (knee, nominal) = (c.value("v_knee"), c.value("v_nominal"));
+    let node = |name: &str, k: usize| match name {
+        "vplus" => v[k],
+        "gnd" => 0.0,
+        name => inner(t, name)[k],
+    };
+    let (plus, minus) = (
+        ["vplus", "p1", "p2", "p3", "p4"],
+        ["gnd", "g1", "g2", "g3", "g4"],
+    );
+    for k in [0, i.len() - 1] {
+        let (mut rail, mut lamps) = (0.0, 0.0);
+        for s in 1..5 {
+            for side in [plus, minus] {
+                rail += square(node(side[s], k) - node(side[s - 1], k)) / r;
+            }
+            let u = node(plus[s], k) - node(minus[s], k);
+            lamps += u * share * signal(t, "dim")[k] * (u - knee).max(0.0) / (nominal - knee);
+        }
+        let terms = [("in", v[k] * i[k]), ("rails", -rail), ("LEDs", -lamps)];
+        closes("strip power", &terms, 1e-6, v[k] * 10.0 * OPEN)?;
+        let most = 4.0 * share * (v[k] - knee).max(0.0) / (nominal - knee);
+        if !(0.0..=most * (1.0 + 1e-9) + 1e-9).contains(&i[k]) {
+            return Err(format!("strip current at {} s", t.col("time")[k]));
+        }
+    }
+    Ok(())
+}
+
+fn switched_lamp(set: &str, stim: &str) -> String {
+    let lines = format!("{stim}\n{}\n.tran 10u 1m", probes(&["a", "b"]));
+    lamp(set, "pulse(0 12 0 1u 1u 1 2)", &lines)
+}
+
+/// The electric energy heats the filament or is radiated (Stefan-Boltzmann, the rated power at
+/// the hot resistance), and the filament is never colder than its surroundings.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn lamp_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["a", "b"], 1e-6, OPEN)?;
+    let (v, i) = (t.col("v(a)"), into(t, "a"));
+    let (hot, ambient) = (signal(t, "temp_filament"), signal(t, "ambient_temp"));
+    let rise = signal(t, "temp_rise");
+    let around = |k: usize| ambient[k] + 273.15;
+    every_row(t, "lamp takes power", |k| v[k] * i[k] >= 0.0)?;
+    every_row(t, "filament temperature", |k| {
+        hot[k] >= around(k) * (1.0 - 1e-9)
+    })?;
+    let rated = 293.0 * c.value("cold_ratio").powf(1.0 / 1.2);
+    let radiated = |k: usize| {
+        let cold = around(k).powi(4);
+        c.value("p_rated") * (hot[k].powi(4) - cold) / (rated.powi(4) - cold)
+    };
+    let flow = Flow {
+        taken: &|k| v[k] * i[k],
+        given: &radiated,
+        stored: &|k| c.value("c_th") * rise[k],
+    };
+    energy("lamp energy", t, &flow, 1e-4, 1e-8)
+}
+
+fn pot_at_5_v(set: &str, stim: &str) -> String {
+    pot(
+        set,
+        5.0,
+        &format!("{stim}\n{}", probes(&["a", "wiper", "b"])),
+    )
+}
+
+/// The track is two resistors in series, the open wiper has the voltage of the divider.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn pot_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["a", "wiper", "b"], 1e-6, OPEN)?;
+    let (i, end, total) = (into(t, "a")[0], c.value("r_end"), c.value("r_total"));
+    let x = signal(t, "position")[0];
+    let rise = |x: f64| (100f64.powf(x) - 1.0) / 99.0;
+    let share = match c.value("taper") as i32 {
+        0 => x,
+        1 => rise(x),
+        _ => 1.0 - rise(1.0 - x),
+    };
+    let ohms = total + 2.0 * end;
+    let current = [("i", i), ("V / R", -5.0 / ohms)];
+    closes("current of the track", &current, 1e-6, OPEN)?;
+    let wiper = 5.0 * (total * (1.0 - share) + end) / ohms;
+    closes(
+        "divider",
+        &[("wiper", t.col("v(w)")[0]), ("R ratio", -wiper)],
+        1e-6,
+        total * OPEN,
+    )
+}
+
+/// The rules of the runs at the limits find a wrong part. The tests of `support/balance.rs` cover
+/// the other rules.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let run =
+        |file: &str, old: &str, new: &str, body: &str, rules: fn(&Case, &Table) -> Checked| {
+            let c = PartFile::read(file).case(body);
+            rules(&c, &table(body)).expect("the shipped part");
+            rules(&c, &broken(file, old, new, body))
+        };
+    let body = led_at_5_v("+thermal", "");
+    let old = "I(Vrth) * max(p_el, 0)";
+    detected(
+        run(LED, old, "I(Vrth) * max(0.99 * p_el, 0)", &body, led_rules),
+        "LED heat",
+    );
+    let old = "n = \"{n_ideality}\"";
+    detected(
+        run(LED, old, "n = \"{1.01 * n_ideality}\"", &body, led_rules),
+        "diode equation",
+    );
+    let body = strip("", &probes(&["vplus", "gnd"]));
+    let old = "max(V(p4, g4) - v_knee, 0)";
+    let new = "max(1.01 * V(p4, g4) - v_knee, 0)";
+    detected(run(STRIP, old, new, &body, strip_rules), "strip power");
+    let body = switched_lamp("c_th=1e-5", "");
+    let old = "(power - p_rad)";
+    detected(
+        run(LAMP, old, "(0.98 * power - p_rad)", &body, lamp_rules),
+        "lamp energy",
+    );
+    detected(
+        run(LAMP, old, "(power - 0.98 * p_rad)", &body, lamp_rules),
+        "lamp energy",
+    );
+    let body = pot_at_5_v("taper=1", "");
+    let old = "expr = \"V(tap, b) / max(r_wb, r_end)\"";
+    let new = "expr = \"V(tap, b) / max(1.01 * r_wb, r_end)\"";
+    detected(run(POT, old, new, &body, pot_rules), "current of the track");
+}
+
 /// One run per limit: 51 runs.
 mod speed_medium {
     use super::*;
 
     #[test]
     fn ctl234_c03_every_limit_of_every_parameter_and_drive() {
-        let supply = |set: &str, stim: &str| {
-            format!("V1 b 0 5\nR1 b a 150\nX1 a 0 generic_led {set}\n{stim}\n.tran 10u 1m")
-        };
-        let runs = PartFile::read(LED).at_every_limit(supply);
+        let runs = PartFile::read(LED).checked_at_every_limit(led_at_5_v, led_rules);
         assert_eq!(runs, 5 + 2 * 6 + 2);
         let part = PartFile::read(STRIP);
         // Drive `dim`; i_per_metre, v_nominal, v_knee and r_rail have no `max`.
-        assert_eq!(part.at_every_limit(strip), 4 + 4 + 2);
-        let wave = "pulse(0 12 0 1u 1u 1 2)";
-        let runs = PartFile::read(LAMP)
-            .at_every_limit(|set, stim| lamp(set, wave, &format!("{stim}\n.tran 10u 1m")));
+        // TC-385-1: `v_nominal` not above `v_knee` is E1472 since LoHuWiKa#385.
+        let at_12_v = |set: &str, stim: &str| {
+            let knee = if set.starts_with("v_nominal=1e0") {
+                " v_knee=0.5"
+            } else {
+                ""
+            };
+            let lines = format!("{stim}\n{}", probes(&["vplus", "gnd"]));
+            strip(&format!("{set}{knee}"), &lines)
+        };
+        assert_eq!(part.checked_at_every_limit(at_12_v, strip_rules), 4 + 4 + 2);
+        let runs = PartFile::read(LAMP).checked_at_every_limit(switched_lamp, lamp_rules);
         assert_eq!(runs, 2 * (4 + 1));
-        let runs = PartFile::read(POT).at_every_limit(|set, stim| pot(set, 5.0, stim));
+        let runs = PartFile::read(POT).checked_at_every_limit(pot_at_5_v, pot_rules);
         assert_eq!(runs, 2 * (5 + 1));
     }
 }

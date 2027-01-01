@@ -142,6 +142,16 @@ pub struct Zone {
     pub fills: Vec<(String, Vec<Pt>)>,
 }
 
+/// A layer of the `(stackup ...)` table, copper or not.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StackLayer {
+    pub name: String,
+    /// `copper`, `core`, `prepreg`, ...
+    pub kind: String,
+    /// Thickness in mm and relative permittivity of each sublayer, from top to bottom.
+    pub parts: Vec<(Option<f64>, Option<f64>)>,
+}
+
 /// Everything 032 reads from a board.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Board {
@@ -149,6 +159,8 @@ pub struct Board {
     pub layers: Vec<Layer>,
     /// Board thickness from `(general (thickness ..))`.
     pub thickness_mm: Option<f64>,
+    /// From top to bottom; empty without `(stackup ...)`.
+    pub stackup: Vec<StackLayer>,
     pub footprints: Vec<Footprint>,
     pub tracks: Vec<Track>,
     pub vias: Vec<Via>,
@@ -158,6 +170,12 @@ pub struct Board {
 }
 
 impl Board {
+    /// Thickness in mm; 1.6 mm when the file has none above 0 (LoHuWiKa#372).
+    pub fn height_mm(&self) -> f64 {
+        let given = self.thickness_mm.filter(|t| *t > 0.0);
+        given.unwrap_or(crate::dc::DEFAULT_BOARD_MM)
+    }
+
     pub fn copper_layers(&self) -> impl Iterator<Item = &Layer> {
         self.layers.iter().filter(|l| l.is_copper())
     }
@@ -210,7 +228,13 @@ pub fn read(path: &Path) -> Result<(Board, Vec<u8>), LayoutError> {
             format!("cannot read board '{}': {e}", path.display()),
         )
     })?;
-    let text = String::from_utf8_lossy(&bytes);
+    let board = parse(&bytes, path)?;
+    Ok((board, bytes))
+}
+
+/// The board in `bytes`, the content of the file `path` (E0701).
+pub fn parse(bytes: &[u8], path: &Path) -> Result<Board, LayoutError> {
+    let text = String::from_utf8_lossy(bytes);
     let not_board = |why: String| {
         LayoutError::input(
             "E0701",
@@ -226,7 +250,7 @@ pub fn read(path: &Path) -> Result<(Board, Vec<u8>), LayoutError> {
         .and_then(|v| v.str_arg(0))
         .and_then(|v| v.parse::<i64>().ok());
     match version {
-        Some(v) if v >= MIN_VERSION => Ok((parse_board(&root, v), bytes)),
+        Some(v) if v >= MIN_VERSION => Ok(parse_board(&root, v)),
         Some(v) => Err(not_board(format!("version {v}"))),
         None => Err(not_board("version none".to_owned())),
     }
@@ -273,6 +297,31 @@ fn track(item: &Sx, start: Pt, end: Pt, mid: Option<Pt>) -> Track {
     }
 }
 
+/// A layer of the stack-up. `addsublayer` stands in front of each further sublayer.
+fn stack_layer(l: &Sx) -> StackLayer {
+    let mut parts = vec![(None, None)];
+    for item in l.items().iter().skip(1) {
+        if item.text() == Some("addsublayer") {
+            parts.push((None, None));
+        }
+        let part = parts.last_mut();
+        match (item.head(), part) {
+            (Some("thickness"), Some(p)) => p.0 = item.num(0),
+            (Some("epsilon_r"), Some(p)) => p.1 = item.num(0),
+            _ => {}
+        }
+    }
+    StackLayer {
+        name: l.str_arg(0).unwrap_or("").to_owned(),
+        kind: l
+            .child("type")
+            .and_then(|t| t.str_arg(0))
+            .unwrap_or("")
+            .to_owned(),
+        parts,
+    }
+}
+
 fn parse_board(root: &Sx, version: i64) -> Board {
     let mut b = Board {
         version,
@@ -285,6 +334,7 @@ fn parse_board(root: &Sx, version: i64) -> Board {
     let mut copper_thickness: BTreeMap<String, f64> = BTreeMap::new();
     if let Some(stack) = root.child("setup").and_then(|s| s.child("stackup")) {
         for l in stack.children("layer") {
+            b.stackup.push(stack_layer(l));
             if let (Some(name), Some(t)) =
                 (l.str_arg(0), l.child("thickness").and_then(|t| t.num(0)))
             {

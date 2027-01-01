@@ -7,6 +7,7 @@ use std::fmt;
 
 use lohuwika_core::sim::circuit::Limits;
 
+use crate::board::{BoardLine, Coils, Messages};
 use crate::expr::ExprPtr;
 pub use crate::lexer::{Line, SourceLoc};
 use crate::pins::Pins;
@@ -109,6 +110,10 @@ pub struct Deck {
     pub files: Vec<String>,
     /// Missing files, unknown `.lib` sections and similar problems.
     pub report: Vec<ReportItem>,
+    /// `.board` lines (LoHuWiKa#178).
+    pub boards: Vec<BoardLine>,
+    /// Values of the coils of the board, see [`resolve`](crate::board::resolve).
+    pub coils: Coils,
 }
 
 /// Model after evaluating its parameters in the scope of its definition.
@@ -152,6 +157,11 @@ pub struct FlatElement {
     pub expr_text: String,
     /// Resolved and folded expression with flattened names, `None` when it has an error.
     pub expr: Option<ExprPtr>,
+    /// Resistance in series with an inductor, from `coil=` (LoHuWiKa#178).
+    pub series_ohms: Option<f64>,
+    /// A trace of the board, from `parasitics=` (LoHuWiKa#360): no part, so without tolerance
+    /// and without faults.
+    pub trace: bool,
     /// Location of the element line.
     pub loc: SourceLoc,
 }
@@ -222,6 +232,11 @@ pub struct FlatNetlist {
     pub parts: Vec<PartCard>,
     /// Pins of the subcircuit instances (LoHuWiKa#219).
     pub pins: Pins,
+    /// Messages about `.board` and `coil=` (LoHuWiKa#178).
+    pub board: Messages,
+    /// Circuit temperature in degC, from [`flatten_at`](crate::netlist::flatten_at) or
+    /// `.temp` (LoHuWiKa#218); `None`: 27.
+    pub temperature: Option<f64>,
 }
 
 impl FlatNetlist {

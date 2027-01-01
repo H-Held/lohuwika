@@ -1,0 +1,400 @@
+# SPDX-License-Identifier: CC-BY-4.0
+format_version = "0.2"
+
+[part]
+id = "generic_fuse_cart_5x20_slow"
+name = "Cartridge fuse 5x20 mm, slow"
+version = "0.1.0"
+category = "protection/fuse"
+description = """
+Model of a time-lag 5x20 mm glass or ceramic cartridge fuse. `rating_a` is one of the rated currents
+0.125, 0.16, 0.2, 0.25, 0.315, 0.4, 0.5, 0.63, 0.8, 1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8, 10 A.
+The element has the resistance `r_cold` at 25 degC, which rises with `tempco`. The current heats
+it: heat capacity `c_th`, thermal resistance `r_th` to `t_ambient`. At `t_melt` it blows: from
+then on it has 1 GOhm until the end of the run. Short pulses blow it by their I2t, because
+nearly no heat leaves the element. `r_cold`, `c_th` and `r_th` come from the row of
+`rating_a` in [[fuse.ratings]]; they are an own fit to the time windows in [[fuse.curve]],
+the middle of a family and not a certain product.
+Not modelled: the arc after the melting, the breaking capacity and the rated voltage,
+ageing, spread between two fuses, heat from a fuse next to it."""
+author = "The LoHuWiKa Authors"
+license = "CC-BY-4.0"
+quality = "draft"
+tags = ["fuse", "protection", "slow"]
+
+[part.source]
+kind = "estimate"
+title = "Own fit of one thermal time constant with a tin element"
+notes = "Limits typed in by hand: IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets. Resistances: own power law of the rated current (assumed)."
+
+[[pins]]
+name = "a"
+role = "analog"
+description = "One end"
+
+[[pins]]
+name = "b"
+role = "analog"
+description = "Other end; the fuse has no direction"
+
+[[parameters]]
+name = "rating_a"
+type = "real"
+unit = "A"
+default = 1
+description = "Rated current, one of [[fuse.ratings]]"
+
+[[parameters]]
+name = "r_cold"
+type = "real"
+unit = "Ohm"
+default = 0.05
+adjustable = false
+description = "Resistance at 25 degC, from the row of rating_a"
+
+[[parameters]]
+name = "c_th"
+type = "real"
+unit = "J/K"
+default = 0.002522
+adjustable = false
+description = "Heat capacity of the element, from the row of rating_a"
+
+[[parameters]]
+name = "r_th"
+type = "real"
+unit = "K/W"
+default = 634.4
+adjustable = false
+description = "Thermal resistance from the element to the surroundings, from the row of rating_a"
+
+[[parameters]]
+name = "t_melt"
+type = "real"
+unit = "degC"
+default = 231.9
+adjustable = false
+description = "Melting temperature of tin"
+
+[[parameters]]
+name = "tempco"
+type = "real"
+unit = "1/K"
+default = 0.0039
+adjustable = false
+description = "Temperature coefficient of the resistance of tin"
+
+[[drives]]
+name = "t_ambient"
+unit = "degC"
+default = 25
+min = -55
+max = 200
+description = "Temperature around the fuse, for example of the board at its pads"
+
+[fuse]
+
+[[fuse.ratings]]
+rating_a = 0.125
+r_cold = 2.6
+c_th = 0.002049
+r_th = 780.8
+
+[[fuse.ratings]]
+rating_a = 0.16
+r_cold = 1.63
+c_th = 0.002105
+r_th = 760.1
+
+[[fuse.ratings]]
+rating_a = 0.2
+r_cold = 1.06
+c_th = 0.002139
+r_th = 748.1
+
+[[fuse.ratings]]
+rating_a = 0.25
+r_cold = 0.696
+c_th = 0.002194
+r_th = 729.2
+
+[[fuse.ratings]]
+rating_a = 0.315
+r_cold = 0.449
+c_th = 0.002248
+r_th = 711.9
+
+[[fuse.ratings]]
+rating_a = 0.4
+r_cold = 0.285
+c_th = 0.0023
+r_th = 695.6
+
+[[fuse.ratings]]
+rating_a = 0.5
+r_cold = 0.187
+c_th = 0.002358
+r_th = 678.5
+
+[[fuse.ratings]]
+rating_a = 0.63
+r_cold = 0.12
+c_th = 0.002402
+r_th = 666
+
+[[fuse.ratings]]
+rating_a = 0.8
+r_cold = 0.0764
+c_th = 0.002466
+r_th = 648.7
+
+[[fuse.ratings]]
+rating_a = 1
+r_cold = 0.05
+c_th = 0.002522
+r_th = 634.4
+
+[[fuse.ratings]]
+rating_a = 1.25
+r_cold = 0.04
+c_th = 0.003153
+r_th = 507.5
+
+[[fuse.ratings]]
+rating_a = 1.6
+r_cold = 0.0312
+c_th = 0.004029
+r_th = 397.1
+
+[[fuse.ratings]]
+rating_a = 2
+r_cold = 0.025
+c_th = 0.005044
+r_th = 317.2
+
+[[fuse.ratings]]
+rating_a = 2.5
+r_cold = 0.02
+c_th = 0.006304
+r_th = 253.8
+
+[[fuse.ratings]]
+rating_a = 3.15
+r_cold = 0.0159
+c_th = 0.00796
+r_th = 201
+
+[[fuse.ratings]]
+rating_a = 4
+r_cold = 0.0125
+c_th = 0.01009
+r_th = 158.6
+
+[[fuse.ratings]]
+rating_a = 5
+r_cold = 0.01
+c_th = 0.01261
+r_th = 126.9
+
+[[fuse.ratings]]
+rating_a = 6.3
+r_cold = 0.00794
+c_th = 0.01589
+r_th = 100.7
+
+[[fuse.ratings]]
+rating_a = 8
+r_cold = 0.00625
+c_th = 0.02018
+r_th = 79.3
+
+[[fuse.ratings]]
+rating_a = 10
+r_cold = 0.005
+c_th = 0.02522
+r_th = 63.44
+
+# Time to blow at a multiple of rating_a, 25 degC, from the cold state.
+[[fuse.curve]]
+multiple = 1.5
+t_min = 3600
+rating_to = 6.3
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 1.5
+t_min = 1800
+rating_from = 8
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 2.1
+t_max = 120
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 2.75
+t_min = 0.6
+t_max = 10
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 4
+t_min = 0.15
+t_max = 3
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[[fuse.curve]]
+multiple = 10
+t_min = 0.02
+t_max = 0.3
+source = "IEC 60127-2 standard sheet 3 (time-lag), as quoted in public 5x20 mm fuse datasheets"
+
+[model]
+kind = "load"
+
+[[model.branches]]
+name = "i_fuse"
+nodes = ["a", "b"]
+quantity = "resistance"
+mode = "formula"
+expr = "blown ? 1e9 : r_cold * (1 + tempco * (temp_element - 25))"
+description = "Fuse element"
+
+[[model.signals]]
+name = "current"
+expr = "I(i_fuse)"
+unit = "A"
+description = "Current from a to b"
+
+[[model.signals]]
+name = "power"
+expr = "V(a, b) * current"
+unit = "W"
+description = "Power lost in the fuse"
+
+# The maximum keeps the operating point finite: more is far above the melting temperature.
+[[model.signals]]
+name = "temp_rise"
+expr = "power * r_th"
+tau = "{r_th * c_th}"
+min = 0
+max = "{3 * t_melt}"
+unit = "K"
+description = "Element above t_ambient; without meaning after the fuse blew"
+
+[[model.signals]]
+name = "temp_element"
+expr = "temp_rise + t_ambient"
+unit = "degC"
+description = "Temperature of the element; without meaning after the fuse blew"
+
+[model.state_machine]
+initial = "intact"
+
+[[model.state_machine.variables]]
+name = "blown"
+init = 0
+description = "1 after the fuse blew"
+
+[[model.state_machine.variables]]
+name = "t_blow"
+init = 0
+description = "Time of the event in s"
+
+[[model.state_machine.variables]]
+name = "i_blow"
+init = 0
+description = "Current at the event in A"
+
+[[model.state_machine.variables]]
+name = "temp_blow"
+init = 0
+description = "Temperature of the element at the event in degC"
+
+[[model.state_machine.inputs]]
+name = "melted"
+expr = "temp_element"
+high = "{t_melt}"
+low = "{t_melt}"
+
+[[model.state_machine.states]]
+name = "intact"
+
+[[model.state_machine.states]]
+name = "open"
+final = true
+on_enter = ["t_blow = time", "i_blow = current", "temp_blow = temp_element", "blown = 1"]
+
+[[model.state_machine.transitions]]
+from = "intact"
+to = "open"
+when = "melted"
+
+[[tests]]
+name = "blows_inside_the_window"
+description = "10 times rating_a from 1 ms on: open after 0.3 s, the current flows in 1 kOhm next to it"
+analysis = "tran"
+stop = 0.307
+step = 0.0015
+
+[[tests.elements]]
+name = "Rpar"
+type = "R"
+nodes = ["a", "0"]
+params = { r = "1 kOhm" }
+
+[[tests.elements]]
+name = "Rb"
+type = "R"
+nodes = ["b", "0"]
+params = { r = "1 uOhm" }
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "pulse"
+v1 = 0
+v2 = 10
+delay = "1 ms"
+rise = "1 us"
+fall = "1 us"
+width = "1e6 s"
+period = "2e6 s"
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 0.5831
+at = 0.021
+rel_tol = 0.01
+
+[[tests.expect]]
+probe = "V(a, b)"
+value = 10000
+at = 0.301
+rel_tol = 0.001
+
+[[tests]]
+name = "holds_the_rated_current"
+description = "DC: the fuse stays far below the 1 GOhm of the open state"
+analysis = "op"
+
+[[tests.stimulus]]
+name = "iload"
+nodes = ["0", "a"]
+source = "current"
+waveform = "dc"
+value = 1
+
+[[tests.stimulus]]
+name = "vb"
+nodes = ["b", "0"]
+source = "voltage"
+waveform = "dc"
+value = 0
+
+[[tests.expect]]
+probe = "V(a, b)"
+min = 0.05
+max = 0.09486

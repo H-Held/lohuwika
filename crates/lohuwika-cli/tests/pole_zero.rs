@@ -3,7 +3,7 @@
 //! LoHuWiKa#067: pole-zero analysis `.pz`. Every reference is a formula of the circuit, written
 //! out here; no value comes from the engine.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fmt::Write;
@@ -466,6 +466,23 @@ fn no_list_no_solution_no_influence() {
     }
     // 1 % beside the balance there is an influence: one zero, where the two halves are equal.
     assert_eq!(run(&bridge.replace("3.3k", "3.333k"), &[]).code, 0);
+}
+
+/// LoHuWiKa#344: the zeros alone know a circuit without a unique solution too, by its loop of
+/// sources and by a part that floats (there the input reaches the output).
+#[test]
+fn zeros_alone_of_a_circuit_without_a_solution() {
+    let looped = "t\nV1 in a 0\nV2 a 0 0\nR1 in out 1k\nC1 out 0 1u\n.pz in 0 out 0 vol pz\n";
+    let message = "t.cir: error E1183: .pz: the circuit has no unique solution at any frequency, \
+                   for example a loop of voltage sources with the input";
+    for wanted in ["pz", "pol", "zer"] {
+        let text = looped.replace(" pz\n", &format!(" {wanted}\n"));
+        refused(&text, &[], 1, message);
+    }
+    // With a resistor in the loop there is one solution.
+    let open = looped.replace("V2 a 0 0", "R2 a 0 1");
+    let r = run(&open.replace("vol pz", "vol zer"), &[]);
+    assert_eq!((r.code, r.err.as_str()), (0, ""));
 }
 
 #[test]

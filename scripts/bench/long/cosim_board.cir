@@ -1,0 +1,21 @@
+* Board with firmware: buck converter 12 V to 5 V at 50 kHz, ATmega328P PWM (about 1 kHz) switches a load on the 5 V, 2 s
+V1 in 0 12
+Vg gs 0 PULSE(0 5 0 50n 50n 8.6u 20u)
+S1 in sw gs 0 sw1
+D1 0 sw d1
+L1 sw vcc 100u
+C1 vcc e 100u
+R1 e 0 20m
+R2 vcc 0 5
+RG pin g 100
+RP g 0 10k
+M1 d g 0 0 nm W=1m L=1u
+R3 vcc d 50
+C2 d 0 10n
+R4 pin f 10k
+C3 f 0 1u
+.model sw1 sw vt=2.5 vh=0.5 ron=50m roff=1meg
+.model d1 d is=1n n=1.05 rs=30m cjo=100p
+.model nm nmos vto=2 kp=100u
+.tran 2u 2
+.end

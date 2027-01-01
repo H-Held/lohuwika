@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#308: `when_disabled = "short"` of a nested part whose `nodes` are a table.
 
-mod support;
+use crate::support;
 
 use support::{cli, unique_temp_dir, Run, Scratch};
 

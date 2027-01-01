@@ -7,7 +7,7 @@ use std::io::Write;
 use lohuwika_core::sim::circuit::{PoleZeroError, PoleZeroList, PoleZeroRoot};
 use lohuwika_spice::import::{PoleZero, Simulation};
 
-use crate::csv::push_g;
+use crate::csv::text_g;
 use crate::record_cmd::{Choice, Record};
 use crate::{ac_cmd, op_cmd, RunOutcome};
 
@@ -33,10 +33,8 @@ pub(crate) struct Analysis<'a> {
 }
 
 fn text_of(v: f64, digits: i32) -> String {
-    let mut s = String::new();
     // No negative zero.
-    push_g(&mut s, v + 0.0, digits);
-    s
+    text_g(v + 0.0, digits)
 }
 
 fn place(r: &PoleZeroRoot) -> String {
@@ -211,11 +209,85 @@ pub(crate) fn run(
     if let Some(e) = failed {
         return failure(&e, what, simulation, err);
     }
-    RunOutcome {
-        code: crate::EXIT_OK,
-        outcomes: Vec::new(),
-        errors: Vec::new(),
-        power: Vec::new(),
-        limits: None,
+    RunOutcome::good()
+}
+
+#[cfg(test)]
+mod tests {
+    use lohuwika_math::complex::Complex;
+
+    use super::*;
+
+    fn list(roots: &[(f64, f64, f64)]) -> PoleZeroList {
+        let root = |&(re, im, error): &(f64, f64, f64)| PoleZeroRoot {
+            hz: Complex::new(re, im),
+            error,
+        };
+        PoleZeroList {
+            roots: roots.iter().map(root).collect(),
+            confirmed: true,
+            blind: [None, None],
+        }
+    }
+
+    /// LoHuWiKa#355: a list without doubt says nothing, up to the limit of 0.1 %.
+    #[test]
+    fn a_certain_list_has_no_message() {
+        let sure = list(&[(-1.0, 0.0, 0.0), (-10.0, 5.0, 1e-3), (-10.0, -5.0, 1e-3)]);
+        assert_eq!(doubts("pole", &sure), "");
+        assert_eq!(doubts("zero", &list(&[])), "");
+    }
+
+    #[test]
+    fn a_list_that_is_not_confirmed_says_so() {
+        let mut l = list(&[(-1.0, 0.0, 0.0)]);
+        l.confirmed = false;
+        assert_eq!(
+            doubts("pole", &l),
+            "warning: .pz: the list of poles is not confirmed: a pole can be missing or wrong\n"
+        );
+    }
+
+    #[test]
+    fn rounding_hides_on_each_side() {
+        let below = "notice: .pz: rounding hides zeros below 0.0012 Hz: one there would be at 0\n";
+        let above =
+            "notice: .pz: rounding hides zeros above 1.5e+12 Hz: one there would be missing\n";
+        for (blind, want) in [
+            ([Some(1.2e-3), None], below.to_owned()),
+            ([None, Some(1.5e12)], above.to_owned()),
+            ([Some(1.2e-3), Some(1.5e12)], format!("{below}{above}")),
+        ] {
+            let mut l = list(&[]);
+            l.blind = blind;
+            assert_eq!(doubts("zero", &l), want);
+        }
+    }
+
+    /// A pair has one line; an error of 100 % or without a number has no percentage.
+    #[test]
+    fn a_root_that_is_not_certain_says_how_far() {
+        let line = |at: &str, how: &str| {
+            format!(
+                "warning: .pz: the pole at {at} Hz is not certain: rounding can move it {how}\n"
+            )
+        };
+        let pair = list(&[(-10.0, 5.0, 0.02), (-10.0, -5.0, 0.02)]);
+        assert_eq!(doubts("pole", &pair), line("-10 +- 5j", "by 2 %"));
+        for error in [1.0, 7.0, f64::INFINITY, f64::NAN] {
+            let l = list(&[(-1.0, 0.0, error)]);
+            assert_eq!(doubts("pole", &l), line("-1", "anywhere"), "{error}");
+        }
+    }
+
+    #[test]
+    fn more_than_five_uncertain_roots_are_counted() {
+        let roots: Vec<_> = (1..=7).map(|k| (-f64::from(k), 0.0, 0.5)).collect();
+        let text = doubts("zero", &list(&roots[..5]));
+        assert_eq!(text.lines().count(), 5);
+        assert!(!text.contains(" more "));
+        let text = doubts("zero", &list(&roots));
+        assert_eq!(text.lines().count(), 6);
+        assert!(text.ends_with("warning: .pz: 2 more zeros are not certain\n"));
     }
 }

@@ -808,4 +808,53 @@ max = 1e6
         }
         std::fs::remove_dir_all(&dir).expect("cleanup");
     }
+
+    /// LoHuWiKa#355: the check of a part takes `at` up to the last point that the engine solves,
+    /// and no further.
+    #[test]
+    fn check_and_engine_have_the_same_last_point() {
+        let dir = std::env::temp_dir().join(format!("lohuwika-last-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("folder");
+        let manifest =
+            "format_version = \"0.1\"\n[library]\nname = \"last\"\nversion = \"0.1.0\"\n\
+                        description = \"Test.\"\nauthors = [\"The LoHuWiKa Authors\"]\n\
+                        license = \"CC-BY-4.0\"\nparts = [\"*.part.toml\"]\n";
+        std::fs::write(dir.join("library.toml"), manifest).expect("manifest");
+        for (from, to, step) in [
+            (0.0, 1.0, 0.3),
+            (0.0, 0.3, 0.1),
+            (-1.0, 1.0, 0.75),
+            (2.0, 9.0, 2.0),
+            (0.0, 1e5, 7.0),
+        ] {
+            let steps = sweep_steps(from, to, step).expect("sweep");
+            // Rounding can put it a hair above `to`; nobody writes that.
+            let last = (from + steps as f64 * step).min(to);
+            let errors = |at: f64| {
+                let part = PART
+                    .replace("FROM", &format!("{from:?}"))
+                    .replace("TO", &format!("{to:?}"))
+                    .replace("STEP", &format!("{step:?}"))
+                    .replace(
+                        "min = -1e6\nmax = 1e6",
+                        &format!("at = {at:?}\nvalue = 0\nabs_tol = 1e9"),
+                    );
+                std::fs::write(dir.join("a.part.toml"), part).expect("part");
+                let library = PartLibrary::load(&[dir.to_string_lossy()]).expect("library");
+                let found = library.files()[0].errors.iter();
+                found.map(|e| e.code.clone()).collect::<Vec<_>>()
+            };
+            // The engine reads the value there as well.
+            let line = Curve {
+                x: vec![from, last],
+                y: vec![0.0, 1.0],
+            };
+            let beyond = last + 1e-3 * step;
+            assert_eq!(errors(last), Vec::<String>::new(), "{from} {to} {step}");
+            assert!(line.at(last).is_some());
+            assert_eq!(errors(beyond), ["E0112"], "{from} {to} {step}");
+            assert!(line.at(beyond).is_none());
+        }
+        std::fs::remove_dir_all(&dir).expect("cleanup");
+    }
 }

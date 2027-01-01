@@ -261,11 +261,7 @@ pub fn build_static(
             }
             for hole in p.holes.iter().filter(|h| !h.plated) {
                 let h = pr.half + pr.clearance.max(rules.hole_clearance);
-                let s = Shape::Capsule {
-                    a: hole.c,
-                    b: hole.c,
-                    r: hole.r,
-                };
+                let s = Shape::disc(hole.c, hole.r);
                 grid.cover(&s, h + margin(g, h), |c| layer[c] = BLOCKED);
             }
             for k in p
@@ -307,11 +303,7 @@ pub fn build_static(
         for hole in &p.holes {
             // Hole to hole for every hole, also of the own net.
             let h = pr.drill + rules.hole_to_hole + hole.r;
-            let s = Shape::Capsule {
-                a: hole.c,
-                b: hole.c,
-                r: 0.0,
-            };
+            let s = Shape::disc(hole.c, 0.0);
             grid.cover(&s, h + margin(g, h), |c| m[c] = BLOCKED);
             if !hole.plated {
                 let h = pr.half + pr.clearance.max(rules.hole_clearance) + hole.r;

@@ -3,9 +3,8 @@
 //! LoHuWiKa#151: `lohuwika run` and `lohuwika test` print the warnings of the engine.
 #![allow(clippy::unwrap_used)]
 
-#[path = "../../lohuwika-cosim/tests/support/fake.rs"]
-mod fake;
-mod support;
+use crate::fake;
+use crate::support;
 
 use fake::{Fake, Script};
 use support::{cli, Scratch, NO_OP_WARNING as NO_OP};

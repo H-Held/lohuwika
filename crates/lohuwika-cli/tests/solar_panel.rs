@@ -3,11 +3,12 @@
 //! Part `generic_solar_panel` (LoHuWiKa#236): `src236_cNN` is check CNN of the ticket.
 //! Reference values: `data/solar_panel/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
-use part_file::{close, finite, reference, run, table, value, PartFile};
+use balance::{broken, closes, detected, every_row, into, kcl, probes, Checked, OPEN};
+use part_file::{close, finite, reference, refused_by_limit, signal, table, value, Case, PartFile};
 use support::{cli, Table, ROOT};
 
 const FILE: &str = "sources/generic_solar_panel.toml";
@@ -119,14 +120,7 @@ fn src236_c34_values_that_do_not_fit_each_other() {
         ("imp=9.5", "imp_below_isc"),
         ("n_ideality=2", rs),
     ] {
-        let r = run(&fixed(set, "", 10.0));
-        assert_eq!((r.code, r.out.as_str()), (1, ""), "{}", r.err);
-        let text = format!(
-            "error[E1472]: generic_solar_panel: limit '{limit}': min must not be above max\n"
-        );
-        assert!(r.err.contains(&format!("/library/parts/{FILE}:")));
-        assert!(r.err.ends_with(&text), "{}", r.err);
-        assert_eq!(r.err.lines().count(), 1, "{}", r.err);
+        refused_by_limit(FILE, limit, &fixed(set, "", 10.0));
     }
 }
 
@@ -219,6 +213,70 @@ fn a_day_of_light() {
     assert!((100.0..250.0).contains(&peak), "{peak}");
 }
 
+fn at_10_ohms(set: &str, stim: &str) -> String {
+    let probes = probes(&["p", "n"]);
+    format!("X1 a 0 generic_solar_panel {set}\nR1 a 0 10\n{stim}\n{probes}\n.tran 1m 1")
+}
+
+/// Current of the module at `v` by bisection of the equation in the text of the part.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn single_diode(c: &Case, v: f64, sun: f64, celsius: f64) -> f64 {
+    let kelvin = celsius + 273.15;
+    let cells = 3.0 * c.value("cells_per_substring");
+    let slope = |kelvin: f64| c.value("n_ideality") * cells * 8.617_333_262e-5 * kelvin;
+    let (voc, isc, shunt) = (c.value("voc"), c.value("isc"), c.value("r_sh"));
+    let (vmp, imp, a) = (c.value("vmp"), c.value("imp"), slope(298.15));
+    let ln_i0 = (isc - voc / shunt).ln() - voc / a - (-(-voc / a).exp()).ln_1p();
+    let x = (isc - imp - vmp / shunt).ln() - ln_i0;
+    let at_mpp = if x > 100.0 { x } else { x.exp().ln_1p() };
+    let series = ((a * at_mpp - vmp) / imp).max(3e-9);
+    let gap = c.value("eg") / (c.value("n_ideality") * 8.617_333_262e-5);
+    let ln_i0 = ln_i0 + 3.0 * (kelvin / 298.15).ln() + gap * (1.0 / 298.15 - 1.0 / kelvin);
+    let light = isc * sun / 1000.0 * (1.0 + c.value("tc_isc") * (celsius - 25.0));
+    let open = |i: f64| {
+        let u = v + i * series;
+        light - (u / slope(kelvin) + ln_i0).exp() + ln_i0.exp() - u / shunt - i
+    };
+    let (mut low, mut high) = (-2.0 * isc, 2.0 * light + isc);
+    for _ in 0..200 {
+        let middle = 0.5 * (low + high);
+        if open(middle) > 0.0 {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    low
+}
+
+/// The module gives power, no more than open-circuit voltage times short-circuit current, and its
+/// current fulfils the equation of the single-diode model.
+fn panel_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["p", "n"], 1e-6, 10.0 * OPEN)?;
+    let (v, into) = (t.col("v(a)"), into(t, "p"));
+    every_row(t, "output power", |k| -v[k] * into[k] >= -1e-9)?;
+    let k = v.len() - 1;
+    let of = |name: &str| signal(t, name)[k];
+    let shade = if c.has("shading") { of("shade_1") } else { 1.0 };
+    // The bypass diodes let their saturation current through.
+    let bypass = c.value_if("shading", "i_s_bypass");
+    let want = single_diode(c, v[k], of("irradiance") * shade, of("cell_temp")) - bypass;
+    let terms = [("simulated", -into[k]), ("single diode", -want)];
+    closes("panel equation", &terms, 1e-5, 1e-8)
+}
+
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let body = at_10_ohms("", ".stim X1 cell_temp constant 60");
+    let c = PartFile::read(FILE).case(&body);
+    panel_rules(&c, &table(&body)).expect("the shipped part");
+    let old = "params = { r = \"{r_sh / 3}\" }\n\n[[model.elements]]\nname = \"Rseries2\"";
+    let new = old.replace("r_sh", "0.9 * r_sh");
+    let t = broken(FILE, old, &new, &body);
+    detected(panel_rules(&c, &t), "panel equation");
+}
+
 /// One run per limit: 34 runs.
 mod speed_medium {
     use super::*;
@@ -239,14 +297,14 @@ mod speed_medium {
         ];
         let mut used = std::cell::RefCell::new(Vec::new());
         let part = PartFile::read(FILE);
-        let runs = part.at_every_limit(|set, stim| {
+        let body = |set: &str, stim: &str| {
             let name = set.split(' ').next().unwrap_or("");
             let extra = others.iter().find(|(limit, _)| *limit == name);
             used.borrow_mut().extend(extra.map(|(limit, _)| *limit));
             let extra = extra.map_or("", |(_, extra)| extra);
-            let load = "R1 a 0 10";
-            format!("X1 a 0 generic_solar_panel {set} {extra}\n{load}\n{stim}\n.tran 1m 1")
-        });
+            at_10_ohms(&format!("{set} {extra}"), stim)
+        };
+        let runs = part.checked_at_every_limit(body, panel_rules);
         assert_eq!(runs, 2 * (12 + 5));
         assert_eq!(used.get_mut().len(), others.len());
     }

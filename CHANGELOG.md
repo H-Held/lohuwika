@@ -13,6 +13,169 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   (E1144) and reports the port impedance error in dB up to `fmax`. Writes a SPICE subcircuit of C and VCCS elements
   that `lohuwika run` reads. New codes E1140 to E1145. New module `lohuwika_math::krylov` (`Basis`,
   `symmetric_eigen`) ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#080). (Y)
+- `lohuwika layout field <board> --freq <list>`: high-frequency return current from the PEEC model of `hf`, the
+  magnetic near field |H| in A/m above the board (Biot-Savart over the segments, height `[field] nearfield_mm`, default
+  1 mm) and EMC hotspots per frequency: `return path`, `slot crossing`, `layer change`, `near field`. `--freq default`
+  gives 1 kHz, 1 MHz, 10 MHz, 100 MHz. The viewer gets a frequency selector, a DC toggle (DC on the PEEC grid), an |H|
+  overlay and hotspot marks. JSON key `hf` in the results. New errors E0943, E0944. The E0706 text for `--freq` with
+  another tool names `hf and field`. New in the crate: module `lohuwika_layout::nearfield`, `field::emc`,
+  `FieldConfig::nearfield_mm`; `field::run` and `field::viewer` take the HF part
+  ([docs/api/layout.md](docs/api/layout.md#high-frequency---freq-lohuwika047), LoHuWiKa#047). (Y)
+- `[parasitics] capacitance = "off"|"plane"|"full"` in `lohuwika-layout.toml`: the traces of `.board ... parasitics=` have their capacitance to
+  the planes and, with `full`, to parallel traces, from the stack-up of the board and the field in the cross-section. The table names traces
+  without a plane. Default `off`: same results and output as before. New error E1551
+  ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#capacitance-of-the-traces), LoHuWiKa#361). (Y)
+- `.board "<file>" coupling=on`: the coils of a board (`coil=`) see each other. The mutual inductance of every pair comes from the copper,
+  with the sign of `from` and `to`. Default `off`: same results and output as before. New error E1552; the text of E1489 names the
+  option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#coupling-of-the-coils-coupling), LoHuWiKa#362). (Y)
+- `.board "<file>" parasitics=off|selected|full`: the traces between the pads of a net have their resistance and partial
+  inductance in the simulation, for the nets of the new config table `[parasitics]` or for all nets. Each part is at its own pad, a table
+  before the run lists every net. Default `off`: same results and output as before. New error E1550; the text of E1489 names the
+  new option ([docs/api/pcb-coils.md](docs/api/pcb-coils.md#traces-parasitics), LoHuWiKa#360). (Y)
+- Tests for code that had none: a loop as the value of an element in `lohuwika live`, breaks and plated pads in `layout coil`, held pads and
+  the colour range in `layout thermal`, all reasons of E1153 and the notice of an unchecked steady state in `.hb`, a fit of a fuse that misses
+  its curve. Three old tests check more (TC-373-1 to TC-373-3). No change of the programs (LoHuWiKa#373). (Z)
+- Tests of the tool `dc` against exact solutions: squares of several sizes, rectangles, right-angle bend (0.5587
+  squares), ring and width step, with the convergence on finer grids. No change of the programs (LoHuWiKa#384). (Z)
+- The runs of the motors, sources and controls at the limits of their parameters also check conservation laws: currents
+  of the pins, energy balances with stored energy, Betz limit, diode and single-diode equations, charge of the cells.
+  Tests with wrong parts and wrong tables show that the checks find errors. No additional runs at the limits, no change of the programs
+  (LoHuWiKa#384). (Z)
+- The test files of `lohuwika-cli` run as modules of 8 test programs instead of one program each, for a shorter build
+  and test run; 34 stay programs of their own. Files, function names and checks are unchanged, the module name is new
+  in front of the test names. `tests/test_targets.rs` reports a test file that is in no program or in two. Which
+  program to name with `--test`: [docs/TESTING.md](docs/TESTING.md#test-programs). No change of the programs
+  (LoHuWiKa#384). (Z)
+- `scripts/test-levels.py`: count of all tests per level (unit, integration of a library, integration of the command
+  line, end to end, doc), from the source without a build; `--csv`, `--check <cargo test log>`. Levels:
+  [docs/TESTING.md](docs/TESTING.md#test-levels). No change of the programs (LoHuWiKa#384). (Z)
+- `lohuwika route`: differential pairs (names `_P` and `_N`, `+` and `-`, or `[route.pairs]`) run side by side with the gap of their net class;
+  serpentines give the nets of a `[[route.match]]` group the same length; `[route] order` names the nets that go first. Findings
+  `pair_incomplete`, `pair_uncoupled` (exit 3 with `[route.pairs]`) and `match_failed` (exit 3). Boards with such net names get other tracks than before
+  ([docs/api/route.md](docs/api/route.md#pairs-equal-lengths-order), LoHuWiKa#108). (Y)
+- `lohuwika layout decoupling --reference --apply [--dry-run]` moves the capacitors to the reference layout of the
+  manufacturer, in the KiCad that has the board open, and saves; a copy of the board stays next to it. Findings
+  `reference_apply_blocked` and `reroute_needed`, errors E1325 to E1328
+  ([docs/api/layout.md](docs/api/layout.md#apply-the-reference-layout---apply-lohuwika102), LoHuWiKa#102). (Y)
+- `lohuwika session` runs a netlist step by step and changes values on the way, for example a potentiometer: JSON-RPC 2.0 on standard
+  input and output with `load`, `advance`, `set_param`, `get`, `snapshot`, `restore` and `stop`. Rust: `Transient::resume`,
+  `Transient::advance_while`, `Circuit::value`, `Simulation::set_param` ([docs/api/session.md](docs/api/session.md), LoHuWiKa#074). (Y)
+- `lohuwika-mcp`: `create_part` (level `edit`) makes a new part in the library of the project (`--library <dir>`): part
+  file, KiCad symbol and KiCad footprint, the pads calculated from the package name (IPC-7351) or given as a list,
+  optional `reference_layout` and `power_states`. Checked before anything is written (libcheck, pins against pads,
+  `kicad-cli`); nothing is overwritten. `get_part_template` (level `read`) gives the arguments for 11 categories. New
+  error -32040 `part_refused` with E1430 to E1434
+  ([docs/api/mcp.md](docs/api/mcp.md#tools-of-lohuwika114-new-parts), LoHuWiKa#114). (Y)
+- `lohuwika-mcp`: images of the design for the AI (level `read`): `render_schematic_sheet`, `render_schematic_all`,
+  `render_board_layers` (layers and part of the live board, exact in mm) and `render_board_3d`, as PNG with at most
+  2048 x 2048 px ([docs/api/mcp.md](docs/api/mcp.md#tools-of-lohuwika023-images), LoHuWiKa#023). (Y)
+- `lohuwika-mcp`: live activity stream of KiCad by polling the PCB every 200 ms (selection, add, move, modify,
+  delete; `by` is `unknown`; no schematic events). `lohuwika-mcp watch [--json]` prints it for the human with the owner
+  token; MCP tools `activity_subscribe`, `activity_read` (level `read`) only with `--share-activity`; day log
+  `<project>-lohuwika/activity/<date>.jsonl` only with `--log-activity`. Slow clients get a `dropped` event after 1000
+  missed events. `get_status` names `events: polling (PCB only)`. New error -32020 `activity_off`
+  ([docs/api/mcp.md](docs/api/mcp.md#activity-stream-and-log), LoHuWiKa#026). (Y)
+- `lohuwika-mcp` simulation tools (level `simulate`): `sim_run(analysis)` (netlist of the open KiCad project by
+  `lohuwika import kicad` in a private temporary folder, `lohuwika run --progress=json`; run id, status, summary),
+  `sim_status(run_id)` (status, percent; a run of more than 60 s answers `running` at once), `sim_read_waveform(run_id,
+  signal, max_points)` (at most 20000 points, first and last kept), `sim_stop(run_id)`, `sim_run_tests(filter)`
+  (`lohuwika test --json`, per test status, broken check, measured value and limit). KiCad files are only read
+  ([docs/api/mcp.md](docs/api/mcp.md#simulation-tools), LoHuWiKa#025). (Y)
+- `lohuwika test`: `--filter <text>` (tests whose name contains the text), `--netlist <file>` (replaces the key
+  `netlist`); test report 1.2 with `failure.limit`, the broken limit ([docs/api/test.md](docs/api/test.md),
+  LoHuWiKa#025). (Y)
+- Part format: optional key `winding_return_radius` of `[inductor]` for toroids. `lohuwika layout stray` then takes the winding and
+  its return wire as two round turns. With the parts of the source notes the ratios are 64 (drum against toroid) and 14 (return
+  outside against on top). Parts without the key give the same voltages as before (LoHuWiKa#290). (Y)
+- Netlists take `K<name> <L1> <L2> <k>` (coupled inductors, `M = k sqrt(L1 L2)`) and
+  `F<name> <n+> <n-> <vsense> <gain>` (current-controlled current source) in `.tran`, `.ac`, `.op`, `.dc` and `.noise`,
+  also in subcircuits and with `.param` and `.step`; results agree with ngspice within 1 %. New errors E1450 to E1459
+  ([docs/api/coupled-and-current-controlled.md](docs/api/coupled-and-current-controlled.md), LoHuWiKa#331). (Y)
+- Formulas of B sources and library parts run in the loops of the compiled solver, no longer one by one in the
+  interpreter: the same CSV bits, `filt_l3` of suite50 1.40 times faster `solve_s`. A formula with a curve of a part
+  file or more than 8 controls stays in the interpreter; `lohuwika run --timing` names it in the new key
+  `interpreted`. New in the crates: module `lohuwika_core::expr` (tape, `evaluate`, moved from `lohuwika-spice`, which
+  re-exports it), `Tape::check`, `Circuit::behavioural_current_tape`, `Circuit::behavioural_voltage_tape`,
+  `SimResult::interpreted` ([docs/api/timing.md](docs/api/timing.md#formulas), LoHuWiKa#192). (Y)
+- `lohuwika layout scenario <file.toml>`: a current through parallel fuses of a board until they blow, with the heat of
+  the board; report with checks, plots, temperature maps and the status (datasheet or assumed) of every fuse value.
+  Example with 8 and 10 fuses: [examples/fuse-cascade](examples/fuse-cascade/README.md)
+  ([docs/api/layout.md](docs/api/layout.md#scenario-fuses-in-parallel-lohuwika039), LoHuWiKa#039). (Z)
+- Power MOSFET model `VDMOS` for `M` with three nodes, parameters and defaults of ngspice: weak inversion, `rds`,
+  series resistances, body diode with `rb` and breakdown, nonlinear gate-drain charge, N- and P-channel. Drain current
+  within 1e-6 and gate charge within 2 % of ngspice 46. New errors E0540, E0541. New in the crates:
+  `Circuit::vdmos_channel`, `Circuit::vdmos_gate_drain`, `VdmosChannel`, `VdmosGateDrain`
+  ([docs/api/vdmos.md](docs/api/vdmos.md), LoHuWiKa#221). (Y)
+- Fuses as library parts: `generic_fuse_blade_micro2`, `_mini`, `_regular`, `_maxi`, `generic_fuse_cart_5x20_*`,
+  `generic_fuse_cart_6p3x32_*`, `generic_fuse_smd_0402_*`, `_0603_*`, `_1206_*`, `_2410_*` (fast and slow) with `rating_a`.
+  They heat up with `I²·R(T)`, follow the time windows of their family, blow earlier in a hot place (`t_ambient`, also
+  from the table of `lohuwika layout thermal --csv`) and stay open. The run prints
+  `fuse F1 blew at t = ... s, I = ... A, T_element = ... °C`. New in the part format: `[fuse]`; new errors E0920 to E0922.
+  New: `lohuwika-libcheck list`, `lohuwika-libcheck check --datasheet-points <csv> <part.toml>`. New in the crates:
+  `part::fuse`, `Simulation::fuses`, `parts::FuseCheck` ([docs/parts/fuses.md](docs/parts/fuses.md), LoHuWiKa#038). (Y)
+- `.options reduce=1`: before a transient, resistors in series, resistors in parallel and capacitors in parallel become
+  one element when nothing in the netlist needs their single values. All result columns stay; a notice tells how many
+  elements were merged. Off by default: without it every output keeps its bits. New error `.options reduce: expected 0
+  or 1`. New in the crates: `Settings::reduce`, `Circuit::keep_net`
+  ([docs/api/reduce.md](docs/api/reduce.md), LoHuWiKa#358). (Y)
+- `lohuwika layout thermal`: temperature of the board over time (`--t-end`) and at the end (`--steady`) from the loss of
+  the copper and of parts (`[[heat_source]]`), with convection, radiation and `[[fixed_temperature]]`. Hot copper has
+  more resistance and moves the current. CSV per step with the energy balance (`--csv`), images (`--png-every`),
+  viewer with a time slider (`--view`). New errors E0910 to E0912
+  ([docs/api/layout.md](docs/api/layout.md#tool-thermal-temperature-over-time-lohuwika037), LoHuWiKa#037). (Y)
+- `lohuwika live <board.kicad_pcb> --live <target>`: runs the layout checks again after every change of a KiCad board
+  and sends one JSON line per check with what changed (`--checks`, `--config`). With `--netlist` and `--mc` a Monte
+  Carlo analysis follows; `[[live.param]]` in `lohuwika-layout.toml` gives elements of the netlist the trace
+  resistance or loop inductance of the layout (`--seed`, `--jobs`, `--library`). A new change stops the analysis of
+  the state before; every line has its `board_rev`. New errors E1420 to E1424
+  ([docs/api/live.md](docs/api/live.md#live-layout-lohuwika-live), LoHuWiKa#113). (Y)
+- `.hb <f0> <harmonics>`: periodic steady state by harmonic balance, amplitude and phase of every harmonic without a
+  simulation of the start-up; `--hb-time <file>` writes one period. The run compares the result with twice as many
+  harmonics and with a transient that starts in it, and warns or refuses. New errors E1150 to E1157. New in the
+  crates: module `sim::circuit::hb` with `Circuit::harmonic_balance`, `Simulation::hb`
+  ([docs/api/hb.md](docs/api/hb.md), LoHuWiKa#083). (Y)
+- Copper of a KiCad board as a coil in the simulation: `L1 a b coil=ant` with `.board "x.kicad_pcb"` takes inductance and
+  DC resistance from the tracks and zones between two ends (`[[coil]]` in `lohuwika-layout.toml`). In `run` with every
+  analysis, `test`, `robust`, `fit`, `report`, `import asc` and in the key of stored results. New tool `lohuwika layout coil`
+  with `--netlist <file>` for one subcircuit per coil. Direct current: no skin and proximity effect, no winding
+  capacitance. New errors E1480 to E1489. New in the crates: `lohuwika_layout::coil`,
+  `lohuwika_spice::board` ([docs/api/pcb-coils.md](docs/api/pcb-coils.md),
+  [docs/api/layout.md](docs/api/layout.md#tool-coil-inductance-of-copper-lohuwika178), LoHuWiKa#178). (Y)
+- Circuit temperature: `.temp <degC>` and `run --temp <degC>`, default 27. Resistors (`tc1`, `tc2`, `tnom`), diodes
+  (`eg`, `xti`, `tnom`) and MOSFETs (`phi`, `tnom`) follow it, also in library parts; `.dc temp` changes the results
+  now; `temp` in parts, `temper` in netlists and the die temperature of power monitors are the circuit temperature.
+  BJT, switches and parts with an own temperature drive do not follow it: notice. At 27 degC all results stay. New
+  errors E0510, E0511. `.temp` works without `.noise` too. New in the crates: `ImportOptions::temperature`,
+  `ImportOptions::flatten`, `netlist::flatten_at`, `Simulation::temperature`, `Circuit::set_temperature`
+  ([docs/api/temperature.md](docs/api/temperature.md), LoHuWiKa#218). (Y)
+- PCB edit tools in `lohuwika-mcp` (level `edit`): `pcb_place_footprint`, `pcb_move_item`, `pcb_add_track`,
+  `pcb_add_via`, `pcb_delete_items`, `pcb_set_field`. One undoable KiCad commit per call, dropped on any failure; the
+  answer has `commit_id`, created, changed (before, after) and deleted UUIDs. Locked items, unknown nets and duplicate
+  references are refused before any write. Footprints are read from the project or global `fp-lib-table`. Edits wait
+  for the owner by default: `--confirm on|off`, new commands `lohuwika-mcp confirm <call id>` and `lohuwika-mcp
+  pending`, control commands `confirm` and `pending`; after 60 s `edit not confirmed within 60 s`. New error codes
+  -32011 `edit_refused`, -32012 `edit_not_confirmed`; -32008 `no_document` as in LoHuWiKa#024. `lohuwika-mcp` now depends on
+  `lohuwika-sexpr` ([docs/api/mcp.md](docs/api/mcp.md#pcb-edit-tools-lohuwika022), LoHuWiKa#022). (Y)
+- `lohuwika route` post steps on an existing board, without routing: `--via-pullback` (vias off pads, joined by short
+  tracks), `--zone-vias` (one via per SMD pad of a net with a zone, rework clearance 0.6 mm), `--shield
+  <victim>,<aggressor>` (GND vias between two tracks that run side by side), `--stitch <net>` (vias of a zone net on a
+  2.5 mm lattice). Config `[route.post]` (`stitch_pitch_mm`, `zone_via_clearance_mm`, `shield_pitch_mm`,
+  `shield_net`). New error E1365 `net '<n>' has no zone`; `route: nothing to do`. New module `lohuwika_route::post`,
+  `Options::post` ([docs/api/route.md](docs/api/route.md#post-steps), LoHuWiKa#240). (Y)
+- Monte Carlo and worst case of library part parameters: `.tol X<inst>.<param> <percent> [dist=uniform|gauss]`
+  varies a `real`, adjustable parameter of a part instance in `--mc` and `--wc` (needs `--library`), inside its
+  `min`/`max`; one CSV column `x<inst>.<param>` after the R, C and L. The project file item
+  `{ param = "<device>.<parameter>", percent = <p> }` gives that line instead of E1545. New errors E1065 to E1069;
+  E1062 also for an unknown part instance and a missing library; E1545 only for a `.param` of the netlist, with the
+  text `... vary the R, C and L of the netlist and the parameters of devices`. New in `lohuwika-spice`:
+  `tolerances_with_parts`, `tolerance_errors`, `tolerates_part_parameters`, `PartTarget`, fields `params` and
+  `bounds` of `Toleranced` ([docs/api/tolerance.md](docs/api/tolerance.md#part-parameters), LoHuWiKa#336). (Y)
+- `lohuwika-mcp` layout tools (LoHuWiKa#042): `layout_loops`, `layout_decoupling`, `layout_crossings`, `layout_dc`
+  (level `read`) run `lohuwika layout` on a copy of the live board and answer its `--json` text byte for byte;
+  default `detail` `summary`; `save_baseline` and `compare` use the baselines of the project folder.
+  `layout_config_set` (level `edit`) adds or changes `[[loop]]`, `[[decoupling]]` and `[[crossings.class]]` entries
+  of `lohuwika-layout.toml`, checked against the live board. New error code -32030 `layout_error`
+  ([docs/api/mcp.md](docs/api/mcp.md)). (Y)
 - `lohuwika-mcp` tools `run_drc` and `run_erc` (level `read`): KiCad DRC of a copy of the live board (by IPC
   `SaveCopyOfDocument`, with the project's `.kicad_pro` and `.kicad_dru`) and ERC of the saved schematic through
   `kicad-cli --format json --units mm`; findings with severity, type, description, position in mm and item UUIDs,
@@ -357,6 +520,24 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Changed
 
+- `layout dc`, `layout thermal` and `layout scenario` build and solve their equations faster, and the Fourier transform
+  of the EMI receiver, noise and harmonic balance keeps its values in the cache. All sums stay in the same order: same
+  results to the last bit. The scenario `examples/fuse-cascade/sym.toml` takes 41 s instead of 51 s, the EMI levels of
+  a signal of 1 s without a period 21 s instead of 31 s (Windows, 8 cores) (LoHuWiKa#384). (Z)
+- Loading a part library parses the text of every part once, not twice. Same parts and messages. `lohuwika run
+  --library library` of `examples/rc-lowpass` takes 0.12 s instead of 0.16 s (median of 31, Windows)
+  (LoHuWiKa#384). (Z)
+- Tests with many runs of one part (limits of the parameters of batteries, motors, sources and controls, fuse curves,
+  SPI clock sweeps) use a library with copies of only the parts they need, and compare one run with the shipped
+  library. Same runs, checks and limits. No change of the programs (LoHuWiKa#384). (Z)
+- Tests: 29 tests over 2 s moved into `speed_medium` (names, content and limits unchanged), so the fast run
+  (`--skip speed_medium --skip speed_slow`) leaves them out. No change of the programs. (Z)
+- Loading a part library is faster: a pattern of `parts` or `exclude` reads only the folders that can hold a match,
+  not the whole library tree once per pattern. Same files in the same order. `lohuwika run --library library` of
+  `examples/rc-lowpass` takes 0.18 s instead of 0.46 s (median of 7, Windows) (LoHuWiKa#384). (Z)
+- Cleanup after 067 to 340: dead code and duplicated helpers removed in the sidecar, the KiCad import, `route`
+  post steps, the library bench check and the libcheck tests. No change in results, messages or files. Bugs
+  found by reading: tickets 344 to 356 ([review](docs/reviews/2026-12-28-329-cleanup.md), LoHuWiKa#329). (none)
 - Diodes: `nbv` defaults to `n`, as in ngspice, not to 1. Results change only for diodes with `n` != 1 and `bv`
   without `nbv`. `generic_led` sets `nbv = 1` and keeps its results: with `n_ideality` up to 10 the default would
   put its knee below 0 V (LoHuWiKa#222). (Y)
@@ -492,10 +673,156 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper
+  at 0 V, as planes are, and shields what lies behind it. A piece of a track without an own cell on the grid belongs to the nearest cell
+  (LoHuWiKa#411). (Z)
+- `pcb_move_item` and `pcb_place_footprint` with an angle that is no multiple of 90 degrees: rectangles of the footprint (courtyard, outline on
+  `F.Fab`) were moved and turned twice and lay beside the part. Seen with a real KiCad 10.0.8 (LoHuWiKa#334). (Z)
+- `lohuwika robust`: `open` and `short` of an inductor in a `K` line are simulated; the coupling stays. Before, every such fault counted as
+  a break with E1452 ([docs/api/robust.md](docs/api/robust.md), LoHuWiKa#404). (Z)
+- The charge of a pulse that is much shorter than the largest step is right: up to 6 % too small before (2 ns with a largest step of 1 s), below 0.1 %
+  now. The 50 circuits of the speed test give the same bytes ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#403). (Z)
+- Short edges and pulses late in a long run were passed over without a warning, for example a pulse of 3 ns after an hour. With
+  `linexact=1` the wave behind such an edge was wrong. Runs without such corners give the same results as before
+  ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#400). (Z)
+- Pulses and `wifi` sources without a rise time, from the Rust interface: the value at the start of a period could be that before the jump
+  (LoHuWiKa#401). (Z)
+- Versions with a malformed prerelease (`1.0.0-rc.01`, `1.0.0-rc..1`) give E0014 now, as SemVer 2.0.0 says (LoHuWiKa#402). (Z)
+- PULSE sources: the corners after the end of a period could be skipped (rounding). With a largest step above the pulse width single
+  pulses were too small, without a warning: 190 of 500 in the example of the ticket, mean value 0.0916 V instead of 0.1 V. Changed runs:
+  periodic pulses with a largest step above the pulse width ([docs/api/transient.md](docs/api/transient.md#corners-of-sources), LoHuWiKa#393). (Z)
+- `lohuwika layout scenario`: a fuse at or above its melting point at the start is blown at t = 0; before, the run ended in E0902 or
+  E0910 (LoHuWiKa#397). (Z)
+- Versions of libraries: `1.0.0-rc.10` is higher than `1.0.0-rc.2` (SemVer 2.0.0, section 11). `library/SPEC.md` says that `^0.2.0` does
+  not accept `0.3.0`, as the program did before (LoHuWiKa#394). (Z)
+- `lohuwika calc`: 4 significant digits also from 10000 to 999999 without a prefix: `1.235e4 mm` instead of `12346 mm` (LoHuWiKa#395). (Z)
+- A run with nodes that only inductors join to ground (an LED strip at the end of a line) could go back to steps below 1 % of
+  the maximum step each time it had left them. A short at the end of such a line: 1.6 s and 49 MB instead of 31 s and 1.7 GB.
+  The 50 circuits of the speed test give the same bytes (LoHuWiKa#389). (Z)
+- `generic_led_strip`: `v_nominal` not above `v_knee` stops before the run with E1472 (limit `v_knee_below_v_nominal`); before, the
+  strip gave current back to the supply, or divided by 0. Accepted values give the same results (LoHuWiKa#385). (Z)
+- `generic_motor_dc +brush_drop`: the current out of pin `b` is the current into pin `a`; before, up to 0.9 mA of 0.2 A were missing with a
+  large `l_winding`. Voltage and current of the brushes keep their curve; without `+brush_drop` nothing changes (LoHuWiKa#387). (Z)
+- `generic_motor_dc` and `generic_motor_bldc_3ph` with `+speed_input`: a speed that is there at time 0 with `uic` gives a large
+  `torque_shaft` in one step only; before, `torque_shaft` and `p_shaft` changed their sign in every step until the end of the run (DC motor at
+  100 rad/s: 15.8 kN m instead of -0.0549 N m). Runs with `+speed_input` have about 20 more rows after time 0; without it nothing changes
+  (LoHuWiKa#386). (Z)
+- `generic_servo_hobby`: parameters with more power at the shaft than from the supply stop before the run with E1472 (limit
+  `supply_power_covers_t_stall_times_speed_max`): `v_min_operate * (i_move_max + i_stall)` must not be below `t_stall * speed_max`.
+  Before, such a servo ran with a negative `p_loss`. Accepted values give the same results (LoHuWiKa#388). (Z)
+- Coupled windings saturate: `l_vs_current` of a `coupled` part counts in `.tran`, `--shoot`, `.ac`, `.loop`, `.noise`, `.pz` and `.hb`; the
+  warning "coupled inductances are constant" is gone. Each winding has a leakage flux, both have one common flux, so no
+  coupling from -1 to 1 makes energy ([docs/parts/inductors.md](docs/parts/inductors.md#coupled-windings-that-saturate)). Rust:
+  `Circuit::couple_saturating`. Parts without a table give the same results as before (LoHuWiKa#328). (Z)
+- `lohuwika route`: pads of one net whose vias would be closer than the hole to hole distance get vias with that distance; before, the net stayed
+  unrouted (LoHuWiKa#382). (Z)
+- `lohuwika-mcp`: `create_part` made QFN packages with many pins on a small body, for example `QFN-24_3x3mm_P0.4mm`, with pads that touch at
+  the corners. Now 0.15 mm stay free. A QFP or QFN that is not square is refused (E1433), a drill has to be smaller than both sides of its
+  pad, a `circle` is round, E1434 also counts for `[[fuse.curve]]`, own pads are not called IPC-7351, ids of more than 100 characters work, a
+  symbol library that is a link stays one. A sheet that `run_erc` cannot read is no longer an "image" (LoHuWiKa#380). (Z)
+- `lohuwika session`: a `pulse` without a width or a period no longer falls at the end time of `.tran`; `load` names random sources, whose
+  values end there, and the notices of the import. No answer to a wrong request without `id`. An id of a snapshot is never used again. A `stop`
+  with wrong `params` ends nothing. `restore` without `id` is -32602. Notices of a failed `advance` come with the next one. Rust:
+  after a failed `Transient::advance_to` a target before the last accepted step is E0350, and targets after 128 s are hit exactly; new
+  `ImportOptions::open_end` (LoHuWiKa#381). (Z)
+- `lohuwika-mcp`: when the system cannot tell whether `lohuwika import` ended, that program is killed too; before, it went on running
+  (LoHuWiKa#378). (Z)
+- `lohuwika-mcp`: `run_erc` leaves the project as it is. `kicad-cli` wrote the project's `.kicad_prl` (visible layers, selection
+  filter) with default values. A sheet file that is missing or cut is an error now, not a sheet that is left out (LoHuWiKa#377). (Z)
+- `lohuwika-mcp`: Ctrl+C while a tool waits for `lohuwika import` or `kicad-cli` ends that program too and removes its temporary folder; before, both
+  stayed (LoHuWiKa#375). (Z)
+- `lohuwika layout dc` and `layout coil`: a board thickness that is not above 0 counts as 1.6 mm, as in `layout thermal`; before, E0902 with
+  `residual NaN`. `layout thermal`: a count of images or states too large for a number gives E0903; before, it wrapped to 0
+  (LoHuWiKa#372). (Z)
+- `.hb` takes delayed `wifi` and `rfam` sources; before, the check of the steady state ended with E1157. `SIN` without a frequency gives E1153 and names
+  the reason. Tables of a part that harmonic balance does not use (ferrite bead, `l_vs_current` of coupled windings) give a warning
+  ([docs/api/hb.md](docs/api/hb.md#limits), LoHuWiKa#370). (Z)
+- A library part with `[fuse]` whose `rating_a` (or another parameter of the fuse) has the type `enum` or `string` is refused with E0005;
+  before, the index of the choice counted as the rating. `.stim ... pwl file=` reads tables of `lohuwika layout thermal --csv` with
+  a comma in a pad number, also `col="T(U1.1,2)"` ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#371). (Z)
+- `.step dec` and `.step oct` with very many points give E1050 at once; before, the program computed the factor of a step for minutes. A tiny
+  range with up to 4e9 points ends at once too. Values of sweeps with up to 3e6 points per decade keep their bits (LoHuWiKa#368). (Z)
+- `lohuwika run` with `--mc`, `--wc` or a `.step` line refuses `--ac-format`, `--noise-detail` and `--strict` with exit code 2. Before, they were
+  ignored without a message ([docs/api/step.md](docs/api/step.md), LoHuWiKa#367). (Z)
+- `lohuwika live --mc --library`: `.tol` takes parameters of library parts, as `run --mc` does; before, it ended with E1062. Warnings
+  about the netlist come once at the start ([docs/api/live.md](docs/api/live.md#when-it-runs), LoHuWiKa#366). (Z)
+- `lohuwika import asc`: `.hb`, `K` lines with two inductors and `F` lines are copied; before, they became comments, so the
+  coupling of a transformer was lost. `.dc` with `list`, `dec` or `oct` becomes a comment with a warning; before, `run` stopped at it.
+  A coupling of 1 or more stays a comment, because `run` refuses it. `.meas` lines next to `.hb` become comments
+  ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#369). (Z)
+- Example `examples/esp32-demo`: the button step comes at 58 ms and the run ends at 80 ms, 10 ms later than before. The firmware
+  starts at 53 ms in the current lohuwika-emu (emu#052, emu#053). Measured values and limits are unchanged (LoHuWiKa#332). (Z)
+- `lohuwika import kicad`: a `<project>.lohuwika.toml` that is there but cannot be read is an error (E1498); before, its
+  `[kicad.parts]` were left out without a message. W1490 names each pin and pad once, in natural order
+  (LoHuWiKa#348). (Z)
+- `lohuwika-mcp serve` on Windows: a state folder with explicit access entries of other accounts (also a new folder, below
+  some folders) stopped the start with `unsafe state folder <dir>: 3 access entries instead of 1`. These entries are
+  removed now; the check stays: exactly one entry, the current user (LoHuWiKa#342). (Z)
+- `.pz ... zer` on a circuit without a unique solution gives E1183 like `pz` and `pol`; before, it gave E1184 "the input
+  has no influence" (LoHuWiKa#344). (Z)
+- `lohuwika run` without `.tran`: `--reuse` is the documented error (exit 1), and `--fast`, `--max-step`, `--max-steps`,
+  `--format bin` and `--thin` are usage errors; before, they were ignored without a message. `--cache` gives a notice.
+  `lohuwika fit --write-params` with a name that cannot be written stops before the fit instead of after it
+  ([docs/api/transient.md](docs/api/transient.md#options-that-need-tran), LoHuWiKa#323). (Z)
+- `lohuwika route --zone-vias`: a second run knows its own vias at the outer places too, so it adds nothing
+  ([docs/api/route.md](docs/api/route.md), LoHuWiKa#349). (Z)
+- `lohuwika robust`: a netlist with `.step` is an error (exit 1). Before, only the value of the `.param` line ran and the
+  report could say `pass` although a step was outside of its limits ([docs/api/robust.md](docs/api/robust.md),
+  LoHuWiKa#324). (Z)
+- `lohuwika run --period-cache --progress=json` with the general solver: the progress lines say `enabled: true` with counts of 0,
+  as the result does; before, they said `enabled: false` (LoHuWiKa#345). (Z)
+- `lohuwika import asc`: `.noise V(...) <source> dec|oct|lin` and `.pz` stay lines; before, they became comments. `.loop`
+  and `.stim` stay too. In a sheet with only `.noise` or `.pz`, `.meas` lines become comments, because `lohuwika run` has
+  none for them ([docs/api/import-asc.md](docs/api/import-asc.md#directives), LoHuWiKa#326). (Z)
+- `lohuwika-mcp` sends KiCad requests, with the token of KiCad, only to a program of the current user. The check runs on the
+  connected socket (Windows: pipe) before the first byte, also for `--kicad-socket` and `KICAD_API_SOCKET`. `lib_id` with
+  `/`, `\`, `..` or a second `:` is refused, so a footprint cannot come from outside of its library folder
+  ([docs/api/mcp.md](docs/api/mcp.md#kicad-ipc), LoHuWiKa#351). (Z)
+- `.loop`: right margins also with few `.ac` points or a sharp resonance between them; the phase is followed with at least
+  10 points per decade. Before, a phase that turned by more than 180 degrees between two points gave a wrong margin.
+  `.noise`: a gain that is only rounding counts as no gain (`inf` and the notice) instead of an `inoise` like 2e14
+  ([docs/api/loop-gain.md](docs/api/loop-gain.md#output), [docs/api/noise-analysis.md](docs/api/noise-analysis.md#output),
+  LoHuWiKa#327). (Z)
+- `.ac`, `.loop` and `.noise` of a part with bead tables and `l_vs_current` give the warning `l_vs_current of part '<id>' has
+  no effect: the bead tables of the part count`; before, nothing said so ([library/SPEC.md](library/SPEC.md),
+  LoHuWiKa#346). (Z)
+- `lohuwika-mcp` footprint lookup: the path in `footprint '<lib_id>' not found: no file <path>` has the separators of
+  the system; on Windows it mixed `\` and the `/` of the `fp-lib-table` URI (LoHuWiKa#343, TC-343-1). (Z)
+- `lohuwika-mcp confirm` and `pending` without `--state-dir` ignore the state folders that a crash left behind. A relative
+  `KICAD_CLI` works. An error while waiting for `kicad-cli` is no longer called a timeout, and an error while writing the
+  config for the check names the file ([docs/api/mcp.md](docs/api/mcp.md), LoHuWiKa#352). (Z)
+- Test `lohuwika-cli` `examples::examples_run` could fail at random for `examples/esp32-demo`: the port for "no
+  endpoint" was released before the run, and another socket could listen on it. It stays bound without listening
+  now (`support::closed_port`, LoHuWiKa#341, TC-341-1). (Z)
+- Library `lohuwika-core`: the exact solver for linear circuits refuses invalid settings with `invalid solver settings` like
+  the other solvers, also an infinite `stop` or `max_step`; before, it ran with them (LoHuWiKa#347). (Z)
+- New test `kicad_cli::tests::scripts_start_while_other_threads_spawn` (`lohuwika-mcp`): 50 scripts written and
+  started while 4 threads start programs. It fails with `Text file busy (os error 26)` before TC-022-2 and passes
+  after it, so the random ETXTBSY of `timeout_kills_the_whole_group` stays fixed (LoHuWiKa#340). The server
+  starts no file it wrote. (Z)
+- `lohuwika run <folder>.lohuwika.toml` without a project file inside says so (E1303) instead of ending with exit 1 and no
+  text. `lohuwika test` with a `.step` of an unknown parameter gives E1051 like `lohuwika run`
+  ([docs/api/test.md](docs/api/test.md), LoHuWiKa#353). (Z)
+- Tests of `lohuwika-libcheck` for charge elements (`tests/charge.rs`) pass on Windows: they compare the console
+  text with `\n` line ends; the tool writes `\r\n` there on purpose (TC-339-1, LoHuWiKa#339). The program is
+  unchanged. (Z)
+- `lohuwika layout hf`: E0901 names the key that counts there, `peec_grid_mm`, instead of `grid_mm`
+  ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#350). (Z)
+- Test `lohuwika-mcp` `mcp_http::c2_other_addresses_are_refused_before_any_socket` failed at random with
+  `AddrInUse`: it bound a free port twice. It holds the first listener now (LoHuWiKa#338, TC-338-1). The server
+  binds once and has no such race. (Z)
+- `lohuwika-libcheck`: an `expect` file with a wrong cell and bytes that are not UTF-8 gives only the message of the cell, as a
+  `drive` file does; before, a second message about UTF-8 followed (LoHuWiKa#354). (Z)
+- Tests of `lohuwika check-project` (`project_sidecar.rs`) pass on Windows: the test helper now removes the scratch
+  folder also in its JSON escaped form and with `/` (TC-337-1). The program output is unchanged; `docs/api/project.md`
+  states how messages name the project file and stimulus files (LoHuWiKa#337). (Z)
 - `lohuwika run`: a diode with `rs` and `cjo` behind a capacitor with `uic` gave 2e10 V with exit code 0, without `R14`
   of the netlist `MNA singular or ill-conditioned matrix`. An extrapolated Newton start past the exponential law of a
   diode (exponent above 100) is dropped: the step starts again from the last point with backward Euler, as after an
   event, in both solvers (LoHuWiKa#330). (Z)
+- `lohuwika import asc`: `.temp` with one number or one `{expression}` stays a line, so the netlist runs at the temperature of
+  the schematic; before, it became a comment and the run was at 27 degC. A list of temperatures is still a comment with a
+  warning ([docs/api/import-asc.md](docs/api/import-asc.md), LoHuWiKa#357, TC-357-1). (Z)
 - `lohuwika-libcheck check`: tests of parts that checked nothing or could only fail are errors. In `[[tests.expect]]`, a unit
   that does not fit the probe or the sweep is E0031 (`V(p, n)` with `"5 A"` passed before), and an empty `expect` is
   E0005. `min` above `max` is E0034, a sweep downwards or with more than 100000 steps is E0206 as in `library-test`, `at`
@@ -616,6 +943,10 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
   keep the leakage of the diodes. In a circuit with inductors, a fixed step that fails is redone
   with adaptive steps ([docs/api/transient.md](docs/api/transient.md#fixed-steps---fixed-step)). Runs that worked
   before keep their bits. (Z)
+- `lohuwika run`: a net that only the leakage of blocked diodes holds has the right voltage behind a series resistance
+  up to about 10 Ohm (LoHuWiKa#325). Before, two diodes in series with `rs=1m` gave -150.46 V instead of -162.58 V without
+  a message, and `--fixed-step` stopped with `Newton iteration failed`. Rectifiers with an inductor and `rs` that stopped
+  at the end of a pause run now ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)). (Z)
 - Four more ways in which an output replaced a file of the user are a usage error (exit code 2): `run -o <dir>/` over an
   included file or a CSV of a part library, `--fft-out` with `.fft` lines in included files, a config with the old
   default name (`layout`, `mech`, `route`), and `report --pdf` over the waveforms or a netlist of a result

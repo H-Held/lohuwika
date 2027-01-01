@@ -7,19 +7,24 @@
 
 mod periods;
 
-use super::lu::{ITER, PREP, STEP};
+use super::code::whole::{Residuals, Vectors, Whole};
+use super::lu::{Terms, ITER, PREP, STEP};
 use super::team::{Frame, Job, Part, Places, Team};
-use super::{Check, Compiled, Formula, Probe, Stop, CA, GOP};
+use super::{build, Check, Compiled, Formula, Probe, Stop, CA, GOP};
 use crate::error::Error;
 use crate::period_cache::PeriodCacheCounts;
-use crate::sim::circuit::device::{Device, Kind, NEWTON_STEP_LIMIT};
+use crate::sim::circuit::basis::Basis;
+use crate::sim::circuit::device::{Device, Kind, BDF2_MAX_RATIO, NEWTON_STEP_LIMIT};
 use crate::sim::circuit::pin_current::Solved;
+use crate::sim::circuit::table::NEWTON_FAILED;
 use crate::sim::circuit::transient::{
-    behaviour, branch_unknowns, doubtful, eval_with_gradient, partial, past_diode_law, refuted,
-    smax as max, smin as min, start_solution, Controls, Counts, Rows, Scratch, Storage,
-    NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK, OP_NEWTON_MAX, OP_RETRIES,
-    OP_STEP_MIN, TINY_LEAVE,
+    behaviour, behaviour_jump, branch_unknowns, charge_rings, diode_turned_on, doubtful,
+    eval_with_gradient, inductive_nodes, is_linear, least_step, partial, past_diode_law, refuted,
+    smax as max, smin as min, start_solution, warn_coarse, Controls, Counts, JumpBuf, Rows,
+    Scratch, Storage, Tiny, FIXED_MIN_STEP, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP,
+    OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
 };
+use crate::sim::circuit::waveform::reached;
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
 use crate::sim::linear_solver::{LinearBackend, LinearSolver};
 use crate::sim::sparse_lu::PIVOT_MIN;
@@ -27,40 +32,27 @@ use std::time::Instant;
 
 /// Largest residual of a row, relative to the sum of its summands. Above it the solution is
 /// computed again with a pivot search.
-const RESIDUAL_MAX: f64 = 1e-9;
+pub(super) const RESIDUAL_MAX: f64 = 1e-9;
 /// Fast mode: periods an oscillation must last before it limits the step (LoHuWiKa#164).
 const RING_PERIODS: f64 = 2.0;
 
-/// Next event of a waveform. [`Waveform::next_event`] may name a later event when it is asked
-/// within its tolerance before the end of a period, so a value is kept only after two different
-/// times gave it.
+/// Next event of a waveform, kept until the run comes near it.
 #[derive(Clone, Copy)]
-struct NextEvent {
-    at: f64,
-    asked: f64,
-    sure: bool,
-}
+struct NextEvent(f64);
 
 impl Default for NextEvent {
     fn default() -> Self {
-        Self {
-            at: f64::NEG_INFINITY,
-            asked: f64::NEG_INFINITY,
-            sure: false,
-        }
+        Self(f64::NEG_INFINITY)
     }
 }
 
 impl NextEvent {
     fn after(&mut self, wave: &Waveform, t: f64) -> f64 {
-        let near = t + 1e-12 * max(1.0, t) >= self.at;
-        if !self.sure || near || wave.special.is_some() {
-            let at = wave.next_event(t);
-            self.sure = !near && at == self.at && t > self.asked;
-            self.at = at;
-            self.asked = t;
+        let near = t + 1e-12 * max(1.0, t) >= self.0;
+        if near || wave.special.is_some() {
+            self.0 = wave.next_event(t);
         }
-        self.at
+        self.0
     }
 }
 
@@ -79,6 +71,8 @@ struct State {
     x3: Vec<f64>,
     cap_current: Vec<f64>,
     charge: Vec<f64>,
+    /// Charges at the point before.
+    charge2: Vec<f64>,
     charge_current: Vec<f64>,
     /// Pin currents ([`crate::sim::circuit::Circuit::probe_terminals`]).
     pins: Vec<f64>,
@@ -86,6 +80,68 @@ struct State {
     /// Per gate driver: sensed input level, time and level of the next output change.
     sensed: Vec<bool>,
     pending: Vec<(f64, bool)>,
+}
+
+/// The point an implicit step starts from, as the companion models see it.
+///
+/// Backward Euler and the trapezoid rule take the last point. BDF2 is `alpha q + beta q1 +
+/// gamma q2` with `alpha + beta + gamma = 0`: a backward Euler step of rate `alpha` from
+/// `q1 + bend (q1 - q2)`, `bend = gamma / alpha`. So all programs also serve BDF2
+/// (LoHuWiKa#364).
+#[derive(Clone, Copy)]
+struct Origin<'a> {
+    x: &'a [f64],
+    charge: &'a [f64],
+    bend: f64,
+}
+
+/// `1/h`, `2/h` or `alpha`, and 1 for the trapezoid rule, else 0.
+type Rule = (f64, f64);
+
+impl State {
+    /// Currents of the capacitors and of the junction charges.
+    fn currents(&self) -> [&[f64]; 2] {
+        [&self.cap_current, &self.charge_current]
+    }
+}
+
+/// What a run with fixed steps carries from one step to the next.
+struct Fixed {
+    /// Adaptive steps until the local error allows the largest step again.
+    settling: bool,
+    /// They go on past a step that found no solution, with backward Euler.
+    stuck: bool,
+    /// Nonlinear circuit: outputs can bend inside a step.
+    bends: bool,
+    /// Nodes whose voltage can hold a part `L di/dt`.
+    inductive: Vec<bool>,
+    branch: Vec<usize>,
+    buffer: JumpBuf,
+}
+
+impl Fixed {
+    fn of(c: &Circuit, bends: bool) -> Self {
+        Self {
+            settling: false,
+            stuck: false,
+            bends,
+            inductive: inductive_nodes(c),
+            branch: branch_unknowns(c),
+            buffer: JumpBuf::default(),
+        }
+    }
+
+    /// A behavioural source jumped between the two points.
+    fn jumps(&mut self, c: &Circuit, before: &State, after: &State) -> bool {
+        behaviour_jump(
+            c,
+            &self.branch,
+            [&before.x[1..], &after.x[1..]],
+            [before.t, after.t],
+            &[],
+            &mut self.buffer,
+        )
+    }
 }
 
 type Work<'a> = dyn Fn(Job, &mut Part, &Frame) + Sync + 'a;
@@ -136,12 +192,22 @@ fn run_program(c: &mut Compiled<'_>, crew: &mut Option<Crew<'_>>, level: usize) 
 
 /// Run `c`, on several cores if it was planned for them.
 pub(super) fn run(
-    mut c: Compiled<'_>,
+    c: Compiled<'_>,
     result: &mut SimResult,
     rows: &mut Rows<'_>,
 ) -> Result<(), Stop> {
+    run_with(c, result, rows, coded_steps())
+}
+
+/// [`run`]; `coded`: with the coded loops, where that is possible.
+fn run_with(
+    mut c: Compiled<'_>,
+    result: &mut SimResult,
+    rows: &mut Rows<'_>,
+    coded: bool,
+) -> Result<(), Stop> {
     let Some(plan) = c.team.take() else {
-        return Sim::new(c).run(result, rows);
+        return Sim::with(c, coded).run(result, rows);
     };
     let mut parts = plan.parts;
     let (ne, nm, _) = c.devices.counts();
@@ -154,8 +220,18 @@ pub(super) fn run(
         nm,
     };
     let team = Team::new(parts.len());
+    let whole = if coded { Sim::coded(&mut c) } else { None };
+    let coded: Option<Residuals> =
+        (whole.as_ref()).and_then(|w| w.residuals(&c, parts.iter().map(Part::rows)));
     let check = c.check.clone();
     let exact = move |rows: std::ops::Range<usize>, f: &Frame| {
+        if let Some(coded) = &coded {
+            // SAFETY: the memory has `length` values, and nobody writes them while residuals
+            // are computed.
+            if let Some(holds) = unsafe { coded.hold(&rows, f.memory, f.length) } {
+                return holds;
+            }
+        }
         // SAFETY: nobody writes the memory while residuals are computed.
         let m = unsafe { std::slice::from_raw_parts(f.memory, f.length) };
         residual_holds(&check, rows, m)
@@ -163,7 +239,7 @@ pub(super) fn run(
     let work = |job: Job, p: &mut Part, f: &Frame| team.work(job, p, f, &at, &exact);
     let shared = [false, plan.pays[PREP], plan.pays[STEP], true];
     let ran = team.run_guarded(&mut parts, &work, |own| {
-        let mut sim = Sim::new(c);
+        let mut sim = Sim::of(c, whole);
         sim.crew = Some(Crew {
             team: &team,
             own,
@@ -178,6 +254,11 @@ pub(super) fn run(
         sim.run(result, rows)
     });
     ran.map_err(Stop::Failed)?
+}
+
+/// `LOHUWIKA_STEP=loops` turns the coded loops off.
+fn coded_steps() -> bool {
+    std::env::var("LOHUWIKA_STEP").map_or(true, |v| v != "loops")
 }
 
 /// Newton iterations of one block of the trial, and blocks of the trial.
@@ -225,8 +306,8 @@ fn residual_holds(c: &Check, rows: std::ops::Range<usize>, m: &[f64]) -> bool {
             size += v.abs();
         }
         (i, k) = (matrix, rhs);
-        // NaN counts as missed.
-        let holds = sum.abs() <= RESIDUAL_MAX * size;
+        // NaN and infinity count as missed: `inf <= inf` must not hold (LoHuWiKa#364).
+        let holds = sum.abs() <= (RESIDUAL_MAX * size).min(f64::MAX);
         missed |= !holds;
     }
     !missed && largest < 1.0 / PIVOT_MIN
@@ -234,6 +315,8 @@ fn residual_holds(c: &Check, rows: std::ops::Range<usize>, m: &[f64]) -> bool {
 
 struct Sim<'a> {
     c: Compiled<'a>,
+    /// The loops of a step as machine code; the whole linear step on one core only.
+    whole: Option<Box<Whole>>,
     /// The other cores, when they take part; `parked` while one core runs alone.
     crew: Option<Crew<'a>>,
     parked: Option<Crew<'a>>,
@@ -267,10 +350,16 @@ struct Sim<'a> {
     /// Per inductor: the notice beyond its table is out (saturating inductors).
     noted: Vec<bool>,
     /// As `Engine::tiny` and `Engine::storage` of the general solver.
-    tiny: bool,
+    tiny: Tiny,
     storage: Storage,
     /// Only with pin currents.
     pins: Option<Slots>,
+    /// Vectors of [`Origin`] for BDF2.
+    bent: [Vec<f64>; 2],
+    /// Largest step ratio of a BDF2 step; larger runs as backward Euler.
+    bdf2_ratio: f64,
+    /// Backward Euler only: past a step that found no solution (LoHuWiKa#281).
+    damped: bool,
     /// Period cache (LoHuWiKa#031). Until it repeats a period it only watches.
     cache: Option<Box<periods::Cache>>,
     /// Its counters.
@@ -307,7 +396,7 @@ impl Slots {
 }
 
 /// Derivatives and companion current of a behavioural source at `x` (ground first).
-fn linearise(
+pub(super) fn linearise(
     f: &Formula<'_>,
     x: &[f64],
     t: f64,
@@ -318,7 +407,7 @@ fn linearise(
     let value = |c: &Option<usize>| c.map_or(t, |k| x[k]);
     scratch.values.extend(f.controls.iter().map(value));
     let function = behaviour(f.device);
-    let gradient = f.device.fg.as_ref();
+    let gradient = f.device.fg.as_deref();
     let f0 = eval_with_gradient(&mut scratch.values, function, gradient, &mut scratch.grad);
     let mut total = 0.0;
     for (k, control) in f.controls.iter().enumerate() {
@@ -349,8 +438,23 @@ enum Failure {
 }
 
 impl<'a> Sim<'a> {
-    fn new(c: Compiled<'a>) -> Self {
+    /// `coded`: the loops of a step as machine code too, where that is possible.
+    fn with(mut c: Compiled<'a>, coded: bool) -> Self {
+        let whole = if coded { Self::coded(&mut c) } else { None };
+        Self::of(c, whole)
+    }
+
+    fn coded(c: &mut Compiled<'a>) -> Option<Box<Whole>> {
+        if !c.programs[ITER].is_native() {
+            return None;
+        }
+        let step = c.step_code.take();
+        Whole::new(c, step.as_deref()).map(Box::new)
+    }
+
+    fn of(c: Compiled<'a>, whole: Option<Box<Whole>>) -> Self {
         Self {
+            whole,
             crew: None,
             parked: None,
             trial: None,
@@ -370,10 +474,13 @@ impl<'a> Sim<'a> {
             op_retries: 0,
             ring_points: c.cfg.fast.map_or(0.0, |f| f.points()),
             rings: vec![(0.0, f64::NEG_INFINITY); 184],
-            noted: vec![false; c.inductors.len()],
-            tiny: false,
+            noted: vec![false; c.cores.len() + c.inductors.len()],
+            tiny: Tiny::Off,
             storage: Storage::of(c.circuit),
             pins: (!c.circuit.pins.is_empty()).then(|| Slots::of(c.circuit)),
+            bent: [vec![0.0; c.n + 1], vec![0.0; c.charges]],
+            bdf2_ratio: BDF2_MAX_RATIO,
+            damped: false,
             cache: periods::Cache::of(&c),
             cached: c
                 .cfg
@@ -423,6 +530,9 @@ impl<'a> Sim<'a> {
             let f = frame(&mut self.c, &[], 0.0, 0.0);
             crew.all(Job::Exact, f, || {});
             return crew.team.exact();
+        }
+        if let Some(whole) = &mut self.whole {
+            return whole.holds(&mut self.c.memory);
         }
         residual_holds(&self.c.check, 0..self.c.n, &self.c.memory)
     }
@@ -493,7 +603,15 @@ impl<'a> Sim<'a> {
     }
 
     /// Factors for `ca` and the switches of `input`, then everything fixed for this step.
-    fn prepare(&mut self, input: &State, h: f64, ca: f64, trap: f64, t: f64, frozen: bool) {
+    fn prepare(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        h: f64,
+        (ca, trap): Rule,
+        t: f64,
+        out: &mut State,
+        frozen: bool,
+    ) {
         let c = &mut self.c;
         if self.prepared != Some((ca, frozen)) || self.prepared_on != input.on {
             c.memory[CA as usize] = ca;
@@ -503,8 +621,13 @@ impl<'a> Sim<'a> {
             }
             // Operations in the order of the general solver: the same last digits.
             let factor = if trap > 0.0 { 2.0 } else { 1.0 };
+            let bdf2 = trap == 0.0 && ca != 1.0 / h;
             for cap in &c.caps {
-                c.memory[cap.g] = factor * cap.farads / h;
+                c.memory[cap.g] = if bdf2 {
+                    ca * cap.farads
+                } else {
+                    factor * cap.farads / h
+                };
             }
             run_program(c, &mut self.crew, PREP);
             self.prepared = Some((ca, frozen));
@@ -512,39 +635,167 @@ impl<'a> Sim<'a> {
             self.unchecked = true;
             self.unstable = false;
         }
+        for s in &c.sources {
+            c.memory[s.slot] = s.wave.at(t);
+        }
+        if let Some(whole) = &mut self.whole {
+            let v = Vectors {
+                x: from.x,
+                i: &input.cap_current,
+                new_x: &mut out.x,
+                new_i: &mut out.cap_current,
+            };
+            whole.companion(&mut c.memory, v, (ca, trap));
+            return run_program(c, &mut self.crew, STEP);
+        }
         for (cap, &i) in c.caps.iter().zip(&input.cap_current) {
-            let v = input.x[cap.a] - input.x[cap.b];
+            let v = from.x[cap.a] - from.x[cap.b];
             c.memory[cap.slot] = c.memory[cap.g] * v + trap * i;
         }
         for l in &c.inductors {
             let flux: f64 = match l.curve {
-                Some((curve, i)) => curve.flux(input.x[i]),
-                None => l.flux.iter().map(|&(l, i)| l * input.x[i]).sum(),
+                Some((curve, i)) => {
+                    let flux = |x: &[f64]| {
+                        let common = l.core.map_or(0.0, |(k, turns)| {
+                            let core = &c.cores[k];
+                            turns * core.curve.flux(core.amps(x))
+                        });
+                        curve.flux(x[i]) + common
+                    };
+                    let last = flux(&input.x);
+                    // Not linear in the current: the fluxes are bent, not the currents.
+                    if from.bend == 0.0 {
+                        last
+                    } else {
+                        last + from.bend * (last - flux(&input.x2))
+                    }
+                }
+                None => l.flux.iter().map(|&(l, i)| l * from.x[i]).sum(),
             };
             c.memory[l.slot] = -ca * flux - trap * (input.x[l.a] - input.x[l.b]);
         }
-        for s in &c.sources {
-            c.memory[s.slot] = s.wave.at(t);
-        }
         run_program(c, &mut self.crew, STEP);
+    }
+
+    /// Whole step of a linear circuit in one program; `false`: nothing done, because there is
+    /// none or the factors are new or need a pivot search.
+    fn linear_step(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        rule: Rule,
+        t: f64,
+        out: &mut State,
+    ) -> bool {
+        let ready = self.prepared == Some((rule.0, false)) && self.prepared_on == input.on;
+        if !ready || self.unchecked || self.unstable || self.crew.is_some() {
+            return false;
+        }
+        let Some(whole) = self.whole.as_mut().filter(|w| w.steps()) else {
+            return false;
+        };
+        for s in &self.c.sources {
+            self.c.memory[s.slot] = s.wave.at(t);
+        }
+        let v = Vectors {
+            x: from.x,
+            i: &input.cap_current,
+            new_x: &mut out.x,
+            new_i: &mut out.cap_current,
+        };
+        whole.step(&mut self.c.memory, v, rule);
+        true
     }
 
     /// One implicit step from `input` over `h`. `frozen`: operating point at t = 0. `false`:
     /// not converged, `out` holds no valid state.
     fn step(&mut self, input: &State, h: f64, out: &mut State, frozen: bool) -> bool {
+        let found = self.step_once(input, h, out, frozen);
+        if self.c.weak.is_empty() || frozen || !self.lost_leakage() || !self.change_basis() {
+            return found;
+        }
+        self.step_once(input, h, out, frozen)
+    }
+
+    /// The last matrix lost the conductance that holds some nodes, see [`Group`](super::Group).
+    #[cold]
+    fn lost_leakage(&self) -> bool {
+        let sum = |t: &Terms| t.iter().map(|(&s, v)| v * self.c.memory[s as usize]).sum();
+        self.c.weak.iter().any(|(g, t)| g.is_lost(sum(t)))
+    }
+
+    /// Go on with the unknowns of [`Basis`] on one core; `false` if they do not compile.
+    fn change_basis(&mut self) -> bool {
+        self.c.weak.clear();
+        let basis = Basis::of(self.c.circuit);
+        let Ok(changed) = build(self.c.circuit, self.c.cfg, basis) else {
+            return false;
+        };
+        self.c = changed;
+        (self.crew, self.parked, self.trial) = (None, None, None);
+        self.whole = None;
+        self.prepared = None;
+        self.pivoting = LinearSolver::new();
+        true
+    }
+
+    fn step_once(&mut self, input: &State, h: f64, out: &mut State, frozen: bool) -> bool {
         // Backward Euler at the start and after an event, and with `method=euler`
         // (LoHuWiKa#163). The Newton start is extrapolated after the start in both methods.
         let mut restart = input.steps == 0 || input.restart;
         // As the general solver (LoHuWiKa#330): a prediction past the diode law is a restart.
-        restart |= !self.start(input, h, !restart && input.h > 0.0 && !frozen);
-        let euler = restart || self.c.cfg.method == Method::BackwardEuler;
-        let (ca, trap) = if euler {
-            (1.0 / h, 0.0)
-        } else {
-            (2.0 / h, 1.0)
+        // A linear circuit needs no start: its solution overwrites the guess, and it has no diode.
+        if self.c.nonlinear {
+            restart |= !self.start(input, h, !restart && input.h > 0.0 && !frozen);
+        }
+        let last = Origin {
+            x: &input.x,
+            charge: &input.charge,
+            bend: 0.0,
         };
+        let restart = restart || self.damped;
+        match self.c.cfg.method {
+            Method::Trapezoid if !restart => {
+                self.solve_step((input, last), h, (2.0 / h, 1.0), out, frozen)
+            }
+            Method::BDF2 if !restart && input.h > 0.0 && h / input.h <= self.bdf2_ratio => {
+                let r = h / input.h;
+                let alpha = (1.0 + 2.0 * r) / ((1.0 + r) * h);
+                let bend = r * r / (1.0 + 2.0 * r);
+                let mut bent = std::mem::take(&mut self.bent);
+                let [x, charge] = &mut bent;
+                let ends = [
+                    (&mut *x, &input.x, &input.x2),
+                    (&mut *charge, &input.charge, &input.charge2),
+                ];
+                for (to, one, two) in ends {
+                    for ((v, &q1), &q2) in to.iter_mut().zip(one).zip(two) {
+                        *v = q1 + bend * (q1 - q2);
+                    }
+                }
+                let from = Origin { x, charge, bend };
+                let solved = self.solve_step((input, from), h, (alpha, 0.0), out, frozen);
+                self.bent = bent;
+                solved
+            }
+            _ => self.solve_step((input, last), h, (1.0 / h, 0.0), out, frozen),
+        }
+    }
+
+    /// The step from `input` with the Newton start in `guess`.
+    fn solve_step(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        h: f64,
+        (ca, trap): Rule,
+        out: &mut State,
+        frozen: bool,
+    ) -> bool {
         let t = if frozen { 0.0 } else { input.t + h };
-        self.prepare(input, h, ca, trap, t, frozen);
+        if !self.c.nonlinear && !frozen && self.linear_step((input, from), (ca, trap), t, out) {
+            self.iterations += 1;
+            return self.accepted((input, from), h, (ca, trap), out, frozen, true);
+        }
+        self.prepare((input, from), h, (ca, trap), t, out, frozen);
         let n = self.c.n;
         let [_, at_g, at_j, at_x] = self.c.at;
         if !self.c.nonlinear {
@@ -553,7 +804,10 @@ impl<'a> Sim<'a> {
                 return self.failed(Failure::Singular);
             }
             self.guess[1..].copy_from_slice(&self.c.memory[at_x..at_x + n]);
-            return self.accepted(input, h, (ca, trap), out, frozen);
+            if let Some(basis) = &self.c.basis {
+                basis.to_nodes(&mut self.guess[1..]);
+            }
+            return self.accepted((input, from), h, (ca, trap), out, frozen, false);
         }
         let limit = if frozen {
             OP_NEWTON_MAX
@@ -564,20 +818,22 @@ impl<'a> Sim<'a> {
         for it in 0..limit {
             self.iterations += 1;
             let c = &mut self.c;
-            let (q, iq) = (&input.charge, &input.charge_current);
+            let (q, iq) = (from.charge, &input.charge_current);
             if let Some(crew) = &mut self.crew {
                 let mut f = frame(c, &self.guess, ca, trap);
                 (f.q0, f.iq0) = (q.as_ptr(), iq.as_ptr());
                 let (formulas, guess, scratch) = (&c.formulas, &self.guess, &mut self.scratch);
+                let loops = &mut c.loops;
                 crew.all(Job::Devices, f, || {
-                    for s in formulas {
-                        let put = |at: usize, v: f64| {
-                            debug_assert!(at < f.length);
-                            // SAFETY: the slots of a formula belong to it alone and lie in
-                            // the memory (above).
-                            unsafe { *f.memory.add(at) = v };
-                        };
-                        linearise(s, guess, t, put, scratch);
+                    let mut put = |at: usize, v: f64| {
+                        debug_assert!(at < f.length);
+                        // SAFETY: the slots of a formula belong to it alone and lie in
+                        // the memory (above).
+                        unsafe { *f.memory.add(at) = v };
+                    };
+                    loops.linearise(formulas, guess, t, &mut put);
+                    for &s in &loops.interpreted {
+                        linearise(&formulas[s], guess, t, &mut put, scratch);
                     }
                 });
                 if let Some(p) = &crew.middle[ITER] {
@@ -588,9 +844,11 @@ impl<'a> Sim<'a> {
             } else {
                 let (g, j) = c.memory[at_g..at_j + c.currents].split_at_mut(at_j - at_g);
                 c.devices.linearise(&self.guess, g, j, ca, trap, q, iq);
-                for f in &c.formulas {
-                    let memory = &mut c.memory;
-                    linearise(f, &self.guess, t, |at, v| memory[at] = v, &mut self.scratch);
+                let memory = &mut c.memory;
+                let mut put = |at: usize, v: f64| memory[at] = v;
+                c.loops.linearise(&c.formulas, &self.guess, t, &mut put);
+                for &f in &c.loops.interpreted {
+                    linearise(&c.formulas[f], &self.guess, t, &mut put, &mut self.scratch);
                 }
                 c.programs[ITER].run(&mut c.memory);
             }
@@ -611,7 +869,7 @@ impl<'a> Sim<'a> {
             }
             std::mem::swap(&mut self.guess, &mut self.solved);
             if done {
-                return self.accepted(input, h, (ca, trap), out, frozen);
+                return self.accepted((input, from), h, (ca, trap), out, frozen, false);
             }
         }
         self.failed(Failure::Newton)
@@ -626,13 +884,14 @@ impl<'a> Sim<'a> {
     /// [`Sim::accept`]; a refused solution is [`Failure::Source`].
     fn accepted(
         &mut self,
-        input: &State,
+        (input, from): (&State, Origin<'_>),
         h: f64,
-        (ca, trap): (f64, f64),
+        (ca, trap): Rule,
         out: &mut State,
         frozen: bool,
+        whole: bool,
     ) -> bool {
-        if !self.accept(input, h, ca, trap, out) {
+        if !self.accept((input, from), h, (ca, trap), out, whole) {
             return self.failed(Failure::Source);
         }
         if let Some(places) = &self.pins {
@@ -654,7 +913,7 @@ impl<'a> Sim<'a> {
                 t: if frozen { 0.0 } else { out.t },
                 on: &|k| input.on[places.local[k]],
                 cap: &|k| out.cap_current[places.local[k]],
-                charge: &|n, q| ca * (q - input.charge[n]) - trap * input.charge_current[n],
+                charge: &|n, q| ca * (q - from.charge[n]) - trap * input.charge_current[n],
                 rate: ca,
                 exact: true,
             };
@@ -668,6 +927,9 @@ impl<'a> Sim<'a> {
     fn update(&mut self, it: usize) -> bool {
         let at = self.c.at[3];
         self.solved[1..].copy_from_slice(&self.c.memory[at..at + self.c.n]);
+        if let Some(basis) = &self.c.basis {
+            basis.to_nodes(&mut self.solved[1..]);
+        }
         self.damp();
         it > 0 && self.converged()
     }
@@ -704,7 +966,15 @@ impl<'a> Sim<'a> {
     }
 
     /// Take the solution in `guess` as the point after `input`.
-    fn accept(&mut self, input: &State, h: f64, ca: f64, trap: f64, out: &mut State) -> bool {
+    /// `whole`: `out` has the solution and the capacitor currents already.
+    fn accept(
+        &mut self,
+        (input, from): (&State, Origin<'_>),
+        h: f64,
+        (ca, trap): Rule,
+        out: &mut State,
+        whole: bool,
+    ) -> bool {
         let c = &mut self.c;
         out.t = input.t + h;
         out.h = h;
@@ -718,8 +988,11 @@ impl<'a> Sim<'a> {
         };
         out.x3.copy_from_slice(&input.x2);
         out.x2.copy_from_slice(&input.x);
-        std::mem::swap(&mut out.x, &mut self.guess);
-        out.x[0] = 0.0;
+        out.charge2.copy_from_slice(&input.charge);
+        if !whole {
+            std::mem::swap(&mut out.x, &mut self.guess);
+            out.x[0] = 0.0;
+        }
         out.on.copy_from_slice(&input.on);
         out.sensed.copy_from_slice(&input.sensed);
         out.pending.copy_from_slice(&input.pending);
@@ -732,26 +1005,51 @@ impl<'a> Sim<'a> {
                 }
             }
         }
-        let currents = out.cap_current.iter_mut().zip(&input.cap_current);
-        for (cap, (i, &i0)) in c.caps.iter().zip(currents) {
-            let v = out.x[cap.a] - out.x[cap.b];
-            let v0 = input.x[cap.a] - input.x[cap.b];
-            *i = c.memory[cap.g] * (v - v0) - trap * i0;
+        if whole {
+            return true;
+        }
+        if let Some(whole) = &mut self.whole {
+            let v = Vectors {
+                x: from.x,
+                i: &input.cap_current,
+                new_x: &mut out.x,
+                new_i: &mut out.cap_current,
+            };
+            whole.currents(&mut c.memory, v, (ca, trap));
+        } else {
+            let currents = out.cap_current.iter_mut().zip(&input.cap_current);
+            for (cap, (i, &i0)) in c.caps.iter().zip(currents) {
+                let v = out.x[cap.a] - out.x[cap.b];
+                let v0 = from.x[cap.a] - from.x[cap.b];
+                *i = c.memory[cap.g] * (v - v0) - trap * i0;
+            }
         }
         if c.charges > 0 {
             if let Some(crew) = &mut self.crew {
                 let mut f = frame(c, &out.x, ca, trap);
-                (f.q0, f.iq0) = (input.charge.as_ptr(), input.charge_current.as_ptr());
+                (f.q0, f.iq0) = (from.charge.as_ptr(), input.charge_current.as_ptr());
                 f.q = out.charge.as_mut_ptr();
                 f.iq = out.charge_current.as_mut_ptr();
                 crew.all(Job::Charges, f, || {});
                 return true;
             }
+        }
+        Self::new_charges(c, (input, from), (ca, trap), out)
+    }
+
+    /// Charges and their currents on one core.
+    fn new_charges(
+        c: &mut Compiled<'_>,
+        (input, from): (&State, Origin<'_>),
+        (ca, trap): Rule,
+        out: &mut State,
+    ) -> bool {
+        if c.charges > 0 {
             c.devices.charge(&out.x);
             out.charge.copy_from_slice(&c.devices.charges.q);
             for k in 0..c.charges {
                 out.charge_current[k] =
-                    ca * (out.charge[k] - input.charge[k]) - trap * input.charge_current[k];
+                    ca * (out.charge[k] - from.charge[k]) - trap * input.charge_current[k];
             }
         }
         true
@@ -926,11 +1224,13 @@ impl<'a> Sim<'a> {
     /// solver (`probed_currents`); `noted` marks the inductors already past it, so a long run
     /// above the table builds no text per row.
     fn note_curves(&mut self, s: &State, result: &mut SimResult) {
-        for (l, noted) in self.c.inductors.iter().zip(&mut self.noted) {
-            let Some((curve, i)) = l.curve else {
+        let common = self.c.cores.iter().map(|k| Some((k.curve, k.amps(&s.x))));
+        let own = self.c.inductors.iter();
+        let own = own.map(|l| l.curve.map(|(curve, i)| (curve, s.x[i])));
+        for (one, noted) in common.chain(own).zip(&mut self.noted) {
+            let Some((curve, current)) = one else {
                 continue;
             };
-            let current = s.x[i];
             if !*noted && curve.beyond_table(current) {
                 *noted = true;
                 let prefix = format!("{}:", curve.name());
@@ -970,9 +1270,13 @@ impl<'a> Sim<'a> {
         let len = self.c.n + 1;
         let (y, a) = (&next.x[..len], &s.x[..len]);
         let (b, c) = (&s.x2[..len], &s.x3[..len]);
-        let worst = self.largest(|i| {
-            let xp = l0 * a[i] + l1 * b[i] + l2 * c[i];
-            (y[i] - xp).abs() / (cfg.abs_of(i <= nodes) + cfg.rel_tol * y[i].abs())
+        let whole = self.whole.as_mut();
+        let coded = whole.map(|w| w.error(y, [a, b, c], [l0, l1, l2]));
+        let worst = coded.unwrap_or_else(|| {
+            self.largest(|i| {
+                let xp = l0 * a[i] + l1 * b[i] + l2 * c[i];
+                (y[i] - xp).abs() / (cfg.abs_of(i <= nodes) + cfg.rel_tol * y[i].abs())
+            })
         });
         let ratio = worst * scale / cfg.trtol;
         let xp = |i: usize| l0 * a[i] + l1 * b[i] + l2 * c[i];
@@ -1050,8 +1354,8 @@ impl<'a> Sim<'a> {
 
     pub(super) fn run(mut self, result: &mut SimResult, rows: &mut Rows<'_>) -> Result<(), Stop> {
         let outcome = self.time_loop(result, rows);
-        // The trial chose one core: the others only waited (LoHuWiKa#008 R6).
-        if self.parked.is_some() && self.trial.is_none() {
+        // The trial or other unknowns chose one core: the others only waited (LoHuWiKa#008 R6).
+        if (self.parked.is_some() && self.trial.is_none()) || self.c.basis.is_some() {
             result.threads = 1;
         }
         result.newton_iterations = self.iterations;
@@ -1077,6 +1381,7 @@ impl<'a> Sim<'a> {
             x,
             cap_current: vec![0.0; self.c.caps.len()],
             charge: self.c.devices.charges.q.clone(),
+            charge2: self.c.devices.charges.q.clone(),
             charge_current: vec![0.0; self.c.charges],
             pins: vec![0.0; self.c.circuit.pins.len()],
             on: self.c.switches.iter().map(|s| s.initial).collect(),
@@ -1085,12 +1390,108 @@ impl<'a> Sim<'a> {
         }
     }
 
+    /// One fixed step from `s` over at most `dt`, as `Run::advance` of the general solver:
+    /// shorter where the output bends inside the step, up to a switching time, or left to the
+    /// adaptive steps (`f.settling`). The size of the step, with the new point in `s` and the
+    /// old one in `next`; `None`: no solution.
+    fn fixed_step(
+        &mut self,
+        s: &mut State,
+        mut dt: f64,
+        (next, half, half2): (&mut State, &mut State, &mut State),
+        f: &mut Fixed,
+        result: &mut SimResult,
+    ) -> Option<f64> {
+        let cfg = self.c.cfg;
+        let nodes = self.c.nodes;
+        // Only a Newton failure next to an inductor, whose voltage can jump at any step size
+        // (LoHuWiKa#281), is left to the adaptive steps.
+        let stuck = |failure: Failure, s: &mut State, f: &mut Fixed| {
+            if failure != Failure::Newton || !f.inductive.contains(&true) {
+                return None;
+            }
+            (f.stuck, f.settling) = (true, true);
+            s.restart |= s.steps > 0;
+            Some(0.0)
+        };
+        loop {
+            if !self.step(s, dt, next, false) {
+                return stuck(self.failure, s, f);
+            }
+            let bends = |src: &super::Source<'_>| {
+                src.wave.at(s.t + dt * 0.25) != src.wave.at(s.t + dt * 0.75)
+            };
+            // Without a waveform the output of a behavioural source bends too, but as before
+            // only ramps of sources are looked at. The zero state at the start is no solution.
+            let ramp = f.bends && s.steps > 0 && self.c.sources.iter().any(bends);
+            let (mut worst, mut only_jumps, mut inductive) = (0.0_f64, true, false);
+            if ramp {
+                if !self.step(s, dt / 2.0, half, false) {
+                    return stuck(self.failure, s, f);
+                }
+                for i in 1..=nodes {
+                    let (a, b, m) = (s.x[i], next.x[i], half.x[i]);
+                    let size = a.abs().max(b.abs()).max(m.abs());
+                    let scale = cfg.abs_of(true) + cfg.rel_tol * size;
+                    let e = (m - (a + b) / 2.0).abs() / scale;
+                    if e > 1.0 && (m - a).abs() > scale && (m - b).abs() > scale {
+                        only_jumps = false;
+                    }
+                    worst = max(worst, e);
+                    inductive |= e > 1.0 && f.inductive[i - 1];
+                }
+            }
+            // A jump never meets the tolerance: at the smallest step it is placed.
+            if worst > 1.0 && only_jumps && dt <= cfg.max_step * FIXED_MIN_STEP {
+                worst = 0.0;
+            }
+            if worst > 1.0 {
+                if dt <= cfg.max_step * FIXED_MIN_STEP {
+                    let failure = if inductive {
+                        Failure::Newton
+                    } else {
+                        Failure::None
+                    };
+                    return stuck(failure, s, f);
+                }
+                dt *= (0.8 / worst.sqrt()).clamp(0.1, 0.5);
+                result.rejected += 1;
+                continue;
+            }
+            let tsw = self.crossing(s, next);
+            if tsw < next.t && next.t - tsw > 1e-3 * dt && tsw - s.t > cfg.max_step * FIXED_MIN_STEP
+            {
+                dt = (tsw - s.t) * (1.0 + 1e-6);
+                continue;
+            }
+            if f.jumps(self.c.circuit, s, next) {
+                f.settling = true;
+                return Some(0.0);
+            }
+            if cfg.method == Method::Trapezoid
+                && diode_turned_on(self.c.circuit, &s.x[1..], &next.x[1..])
+            {
+                let halves =
+                    self.step(s, dt / 2.0, half, false) && self.step(half, dt / 2.0, half2, false);
+                if !halves {
+                    return stuck(self.failure, s, f);
+                }
+                if charge_rings(next.currents(), half2.currents()) {
+                    f.settling = true;
+                    return Some(0.0);
+                }
+            }
+            std::mem::swap(s, next);
+            return Some(dt);
+        }
+    }
+
     #[allow(clippy::too_many_lines)] // the same loop as `Run::advance`
     fn time_loop(&mut self, result: &mut SimResult, rows: &mut Rows<'_>) -> Result<(), Stop> {
         let cfg = self.c.cfg;
         let (stop, max_step) = (cfg.stop, cfg.max_step);
         let newton_cut = cfg.newton_cut.max(1.5);
-        let failed = || Err(Stop::Unsupported("Newton iteration failed"));
+        let failed = || Err(Stop::Unsupported(NEWTON_FAILED));
         let mut s = self.first_state();
         let mut next = s.clone();
         let mut half = s.clone();
@@ -1121,8 +1522,11 @@ impl<'a> Sim<'a> {
                 result.warning = NO_OPERATING_POINT.into();
             }
         }
+        warn_coarse(cfg, result);
         self.record(&s, result, rows);
         self.note_curves(&s, result);
+        let mut fixed =
+            (!cfg.adaptive).then(|| Fixed::of(self.c.circuit, !is_linear(self.c.circuit)));
         let mut h = max_step;
         let mut count = 0_u64;
         let max_steps = cfg.step_limit();
@@ -1156,26 +1560,43 @@ impl<'a> Sim<'a> {
             }
             // Breakpoints of the circuit (LoHuWiKa#163), with the tolerance of the general
             // solver: a breakpoint just reached is not hit again.
-            let after = s.t + max(1e-15, s.t.abs() * 1e-12);
+            let after = reached(s.t);
             if let Some(&bp) = self.c.circuit.breakpoints.iter().find(|&&b| b > after) {
                 limit = min(limit, bp - s.t);
             }
-            if self.tiny && self.storage.loose && h >= TINY_LEAVE * max_step {
-                self.tiny = false;
-                s.restart = true;
-            }
+            s.restart |= self.storage.clear(&mut self.tiny, h, cfg);
             let mut dt = min(min(h, limit), wave_step);
             if s.restart && s.steps > 0 {
                 dt = min(dt, max(0.1 * h, max_step * 1e-6));
             }
+            let settling = fixed.as_ref().is_some_and(|f| f.settling);
+            if cfg.method == Method::BDF2 && s.h > 0.0 {
+                // Step doubling accepts two half steps: the ratio limit holds for those.
+                let halves = if cfg.adaptive || settling { 2.0 } else { 1.0 };
+                dt = min(dt, halves * BDF2_MAX_RATIO * s.h);
+            }
             let hits_event = limit < h && limit < stop - s.t;
+            let least = least_step(max_step, limit);
             if dt <= 0.0 {
                 return failed();
             }
             // The predictor error estimate needs three smooth trapezoid points; Euler always
             // doubles the step, as the general solver.
-            let trapezoid = cfg.method == Method::Trapezoid;
-            if trapezoid && !s.restart && s.smooth >= 3 && s.h > 0.0 && s.h2 > 0.0 {
+            let predict = cfg.method == Method::Trapezoid && cfg.adaptive;
+            if let Some(f) = fixed.as_mut().filter(|f| !f.settling) {
+                let Some(size) =
+                    self.fixed_step(&mut s, dt, (&mut next, &mut half, &mut half2), f, result)
+                else {
+                    return failed();
+                };
+                if f.settling {
+                    result.rejected += 1;
+                    h = max_step;
+                    continue;
+                }
+                s.restart = hits_event && (size - limit).abs() <= size * 1e-9;
+                self.settle(&next, &mut s, result);
+            } else if predict && !s.restart && s.smooth >= 3 && s.h > 0.0 && s.h2 > 0.0 {
                 if !self.step(&s, dt, &mut next, false) {
                     if dt < max_step * 1e-6 {
                         return failed();
@@ -1185,7 +1606,7 @@ impl<'a> Sim<'a> {
                     continue;
                 }
                 let ratio = self.predictor_ratio(&s, &next, dt);
-                if ratio > 1.0 && dt > max_step * 1e-6 {
+                if ratio > 1.0 && dt > least {
                     result.rejected += 1;
                     h = dt * (0.9 / lohuwika_math::cbrt(ratio)).clamp(0.2, 0.8);
                     continue;
@@ -1218,9 +1639,16 @@ impl<'a> Sim<'a> {
                     h = min(h, max(ring, usual));
                 }
             } else {
-                let solved = self.step(&s, dt, &mut next, false)
+                self.damped = fixed.as_ref().is_some_and(|f| f.stuck);
+                // The full step only estimates the error, it is never accepted: no stability
+                // limit, but the same method as the half steps.
+                self.bdf2_ratio = 2.0 * BDF2_MAX_RATIO;
+                let full = self.step(&s, dt, &mut next, false);
+                self.bdf2_ratio = BDF2_MAX_RATIO;
+                let solved = full
                     && self.step(&s, dt / 2.0, &mut half, false)
                     && self.step(&half, dt / 2.0, &mut half2, false);
+                self.damped = false;
                 if !solved {
                     if dt < max_step * 1e-6 {
                         return failed();
@@ -1237,7 +1665,7 @@ impl<'a> Sim<'a> {
                 let (x, y) = (|i: usize| half2.x[i], |i: usize| next.x[i]);
                 let by = (dt, 1.0 / cfg.trtol);
                 worst = self.storage.judge(&mut self.tiny, worst, by, x, y, cfg);
-                if worst > 1.0 && dt > max_step * 1e-6 {
+                if worst > 1.0 && dt > least {
                     result.rejected += 1;
                     h = dt * (0.85 / worst.sqrt()).clamp(0.2, 0.8);
                     continue;
@@ -1247,15 +1675,30 @@ impl<'a> Sim<'a> {
                     h = (tsw - s.t) * (1.0 + 1e-6);
                     continue;
                 }
+                // A jump of a behavioural source is placed as on a fixed step (LoHuWiKa#119).
+                if let Some(f) = &mut fixed {
+                    if dt > max_step * FIXED_MIN_STEP && f.jumps(self.c.circuit, &s, &half2) {
+                        result.rejected += 1;
+                        h = dt / 2.0;
+                        continue;
+                    }
+                }
                 std::mem::swap(&mut s, &mut half2);
                 s.restart = hits_event;
-                self.settle(&half2, &mut s, result);
                 h = if worst > 1.0 {
                     min(max_step, 2.0 * dt)
                 } else {
                     let f = 0.85 / max(worst, 1e-6).sqrt();
                     min(max_step, dt * f.clamp(0.6, 2.0))
                 };
+                self.settle(&half2, &mut s, result);
+                if let Some(f) = &mut fixed {
+                    if worst <= 1.0 && dt >= max_step * (1.0 - 1e-9) {
+                        f.settling = false;
+                        s.restart |= std::mem::take(&mut f.stuck);
+                        h = max_step;
+                    }
+                }
             }
             result.accepted += 1;
             self.record(&s, result, rows);
@@ -1272,6 +1715,10 @@ impl<'a> Sim<'a> {
                     self.note_curves(&s, result);
                 } else {
                     result.post_switch_skipped += 1;
+                }
+                // Settle after a switch event as after a jump (LoHuWiKa#137).
+                if let Some(f) = &mut fixed {
+                    f.settling = true;
                 }
             }
             if let Some(mut cache) = self.cache.take() {
@@ -1304,10 +1751,10 @@ mod tests {
             compiled: true,
             ..Settings::default()
         };
-        let Ok(compiled) = super::super::build(&c, &cfg) else {
+        let Ok(compiled) = super::super::build(&c, &cfg, None) else {
             panic!("not compiled");
         };
-        let mut sim = Sim::new(compiled);
+        let mut sim = Sim::with(compiled, coded_steps());
         let mut op = sim.first_state();
         let mut next = op.clone();
         let found = sim.continuation(&mut op, &mut next);
@@ -1318,6 +1765,362 @@ mod tests {
         Waveform {
             high: v,
             ..Waveform::default()
+        }
+    }
+
+    fn whole_settings() -> Settings {
+        Settings {
+            stop: 2e-5,
+            max_step: 5e-8,
+            adaptive: true,
+            operating_point: true,
+            lte_method: LteMethod::Predictor,
+            newton_max: 10,
+            newton_cut: 8.0,
+            predict_guess: true,
+            compiled: true,
+            threads: 1,
+            ..Settings::default()
+        }
+    }
+
+    /// Bits of every row and the counters, and whether whole steps were compiled.
+    fn rows_of(c: &Circuit, cfg: &Settings, whole: bool) -> (Vec<u64>, [u32; 2], Option<bool>) {
+        let Ok(compiled) = build(c, cfg, None) else {
+            panic!("not compiled");
+        };
+        let sim = Sim::with(compiled, whole);
+        let steps = sim.whole.as_ref().map(|w| w.steps());
+        let mut bits = vec![];
+        let mut sink = |row: &[f64], _: Counts| {
+            bits.extend(row.iter().map(|v| v.to_bits()));
+            false
+        };
+        let mut rows = Rows {
+            sink: &mut sink,
+            row: vec![],
+            done: false,
+        };
+        let mut result = SimResult::default();
+        assert!(sim.run(&mut result, &mut rows).is_ok());
+        let counters = [result.newton_iterations, result.rejected];
+        (bits, counters, steps)
+    }
+
+    fn pulse() -> Waveform {
+        Waveform {
+            high: 5.0,
+            pulse: true,
+            delay: 1e-7,
+            rise: 1e-8,
+            fall: 2e-8,
+            on: 2e-6,
+            period: 5e-6,
+            ..Waveform::default()
+        }
+    }
+
+    /// RLC ladder with a coupled pair and floating capacitors; `n` sections.
+    fn ladder(n: usize) -> Circuit {
+        let mut c = Circuit::new();
+        c.voltage("n0", "0", pulse(), "i(v1)").expect("source");
+        for k in 0..n {
+            let (a, m, b) = (format!("n{k}"), format!("m{k}"), format!("n{}", k + 1));
+            c.resistor(&a, &m, 47.0 + k as f64).expect("r");
+            c.inductor(&m, &b, 1e-6 * (1.0 + k as f64), "").expect("l");
+            c.capacitor(&b, "0", 1e-9 / (1.0 + k as f64)).expect("c");
+            c.capacitor("0", &m, 3e-11).expect("c to ground");
+            c.capacitor(&a, &b, 1e-11).expect("floating c");
+        }
+        let last = format!("n{n}");
+        c.current("0", &last, 1e-3).expect("i");
+        let (w1, w2) = (("0", 2e-6), ("t", 3e-6));
+        let winding = |b, a, henries| crate::sim::circuit::Winding {
+            a,
+            b,
+            henries,
+            probe: "",
+        };
+        c.coupled_inductors(winding(w1.0, &last, w1.1), winding("0", w2.0, w2.1), 0.7)
+            .expect("pair");
+        c.resistor("t", "0", 220.0).expect("load");
+        c
+    }
+
+    fn native() -> bool {
+        cfg!(all(
+            target_arch = "x86_64",
+            any(windows, target_os = "linux")
+        ))
+    }
+
+    #[test]
+    fn whole_linear_steps_give_the_same_bits() {
+        for n in 1..=4 {
+            let (c, cfg) = (ladder(n), whole_settings());
+            let (usual, coded) = (rows_of(&c, &cfg, false), rows_of(&c, &cfg, true));
+            assert_eq!(usual.2, None);
+            assert_eq!(coded.2, native().then_some(true));
+            assert!(usual.0.len() > 1000, "{}", usual.0.len());
+            assert!(usual.0 == coded.0, "{n} sections: other bits");
+            assert_eq!(usual.1, coded.1);
+        }
+    }
+
+    #[test]
+    fn coded_loops_around_newton_give_the_same_bits() {
+        let mut c = ladder(3);
+        let d = DiodeParams {
+            cjo: 1e-11,
+            ..DiodeParams::default()
+        };
+        c.diode_model("n2", "k", &d).expect("diode");
+        c.resistor("k", "0", 330.0).expect("load");
+        c.capacitor("k", "0", 1e-9).expect("smoothing");
+        let cfg = whole_settings();
+        let (usual, coded) = (rows_of(&c, &cfg, false), rows_of(&c, &cfg, true));
+        assert_eq!(coded.2, native().then_some(false));
+        assert!(usual.0 == coded.0, "other bits");
+        assert_eq!(usual.1, coded.1);
+    }
+
+    /// The coded check refuses exactly the solutions the loop refuses.
+    #[test]
+    fn coded_residual_refuses_a_wrong_solution() {
+        let (c, cfg) = (ladder(3), whole_settings());
+        let Ok(compiled) = build(&c, &cfg, None) else {
+            panic!("not compiled");
+        };
+        let mut sim = Sim::with(compiled, true);
+        let mut s = sim.first_state();
+        let mut next = s.clone();
+        assert!(sim.step(&s, 1e-8, &mut next, false));
+        std::mem::swap(&mut s, &mut next);
+        assert!(sim.step(&s, 1e-8, &mut next, false));
+        let Some(mut whole) = sim.whole.take() else {
+            assert!(!native());
+            return;
+        };
+        let good = sim.c.memory.clone();
+        let mut both = |m: &mut Vec<f64>| {
+            let holds = residual_holds(&sim.c.check, 0..sim.c.n, m);
+            assert_eq!(whole.holds(m), holds);
+            holds
+        };
+        assert!(both(&mut good.clone()));
+        let (x, n) = (sim.c.check.x, sim.c.n);
+        for k in x..x + n {
+            let mut with = |v: f64| {
+                let mut m = good.clone();
+                m[k] = v;
+                both(&mut m)
+            };
+            assert!(!with(f64::NAN));
+            assert!(!with(good[k] + 1.0));
+            // Not always refused by the loop: here only the same answer counts.
+            for v in [f64::INFINITY, good[k] * (1.0 + 1e-9), good[k] + 1e-9] {
+                with(v);
+            }
+        }
+        // A coefficient that makes the matrix count as singular.
+        for g in [1e20, f64::NAN, -1e21] {
+            let mut m = good.clone();
+            m[sim.c.caps[0].g] = g;
+            assert!(!both(&mut m));
+        }
+    }
+
+    /// Solved step of [`ladder`], with the coded loops.
+    fn solved<'a>(c: &'a Circuit, cfg: &'a Settings) -> Sim<'a> {
+        let Ok(compiled) = build(c, cfg, None) else {
+            panic!("not compiled");
+        };
+        let mut sim = Sim::with(compiled, true);
+        let s = sim.first_state();
+        let mut next = s.clone();
+        assert!(sim.step(&s, 1e-8, &mut next, false));
+        sim
+    }
+
+    /// LoHuWiKa#364: `inf <= 1e-9 * inf` accepted a solution with an infinite value.
+    #[test]
+    fn t364_an_infinite_solution_does_not_hold() {
+        let (c, cfg) = (ladder(3), whole_settings());
+        let mut sim = solved(&c, &cfg);
+        assert!(residual_holds(&sim.c.check, 0..sim.c.n, &sim.c.memory));
+        let (x, n) = (sim.c.check.x, sim.c.n);
+        for k in x..x + n {
+            for v in [f64::INFINITY, f64::NEG_INFINITY] {
+                let mut m = sim.c.memory.clone();
+                m[k] = v;
+                assert!(!residual_holds(&sim.c.check, 0..n, &m), "unknown {}", k - x);
+                if let Some(whole) = &mut sim.whole {
+                    assert!(!whole.holds(&mut m), "coded, unknown {}", k - x);
+                }
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R2: every part of the coded check gives the answer of the loop for its rows.
+    #[test]
+    fn t364_parts_of_the_check_answer_as_the_loop() {
+        let (c, cfg) = (ladder(3), whole_settings());
+        let sim = solved(&c, &cfg);
+        let Some(whole) = &sim.whole else {
+            assert!(!native());
+            return;
+        };
+        let (x, n) = (sim.c.check.x, sim.c.n);
+        let parts = [0..2, 2..2, 2..n - 1, n - 1..n];
+        let coded = whole
+            .residuals(&sim.c, parts.iter().cloned())
+            .expect("routines");
+        let mut answers = [0; 2];
+        for k in x..x + n {
+            for v in [
+                sim.c.memory[k],
+                f64::NAN,
+                f64::INFINITY,
+                sim.c.memory[k] + 1.0,
+            ] {
+                let mut m = sim.c.memory.clone();
+                m[k] = v;
+                for rows in &parts {
+                    let holds = residual_holds(&sim.c.check, rows.clone(), &m);
+                    // SAFETY: `m` is not written.
+                    let got = unsafe { coded.hold(rows, m.as_mut_ptr(), m.len()) };
+                    assert_eq!(got, Some(holds), "unknown {}, {v}, {rows:?}", k - x);
+                    answers[usize::from(holds)] += 1;
+                }
+            }
+        }
+        assert!(answers[0] > n && answers[1] > n, "{answers:?}");
+        let mut m = sim.c.memory.clone();
+        // SAFETY: as above.
+        let other = unsafe { coded.hold(&(0..n), m.as_mut_ptr(), m.len()) };
+        assert_eq!(other, None, "no routine for other rows");
+    }
+
+    /// LoHuWiKa#364 R2: several cores give the same bits with the coded loops, for a linear
+    /// circuit and one with diodes.
+    #[test]
+    fn t364_coded_loops_on_two_cores_give_the_same_bits() {
+        let mut diodes = ladder(60);
+        for k in 1..60 {
+            let d = DiodeParams {
+                cjo: 1e-11,
+                ..DiodeParams::default()
+            };
+            (diodes.diode_model(&format!("n{k}"), &format!("d{k}"), &d)).expect("diode");
+            (diodes.resistor(&format!("d{k}"), "0", 1e4)).expect("load");
+        }
+        for (c, stop) in [(ladder(400), 1e-6), (diodes, 2e-6)] {
+            let run = |threads: usize, coded: bool| {
+                let cfg = Settings {
+                    stop,
+                    threads,
+                    ..whole_settings()
+                };
+                let Ok(compiled) = build(&c, &cfg, None) else {
+                    panic!("not compiled");
+                };
+                let team = compiled.team.is_some();
+                let mut bits: Vec<u64> = vec![];
+                let mut sink = |row: &[f64], _: Counts| {
+                    bits.extend(row.iter().map(|v| v.to_bits()));
+                    false
+                };
+                let mut rows = Rows {
+                    sink: &mut sink,
+                    row: vec![],
+                    done: false,
+                };
+                let mut result = SimResult::default();
+                assert!(run_with(compiled, &mut result, &mut rows, coded).is_ok());
+                (bits, team)
+            };
+            let usual = run(1, false);
+            assert!(usual.0.len() > 1000 && !usual.1);
+            assert!(run(1, true).0 == usual.0, "one core: other bits");
+            let several = std::thread::available_parallelism().map_or(1, |k| k.get()) > 1;
+            for coded in [false, true] {
+                let team = run(2, coded);
+                assert_eq!(team.1, several && native());
+                assert!(team.0 == usual.0, "two cores, coded {coded}: other bits");
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R4: Gear and fixed steps through the coded loops, linear and with a diode.
+    #[test]
+    fn t364_gear_and_fixed_steps_give_the_same_bits_coded() {
+        let mut nonlinear = ladder(2);
+        let d = DiodeParams {
+            cjo: 1e-11,
+            ..DiodeParams::default()
+        };
+        nonlinear.diode_model("n2", "0", &d).expect("diode");
+        for c in [ladder(2), nonlinear] {
+            for (method, adaptive) in [
+                (Method::BDF2, true),
+                (Method::BDF2, false),
+                (Method::Trapezoid, false),
+            ] {
+                let cfg = Settings {
+                    method,
+                    adaptive,
+                    ..whole_settings()
+                };
+                let (usual, coded) = (rows_of(&c, &cfg, false), rows_of(&c, &cfg, true));
+                assert_eq!((usual.2, coded.2.is_some()), (None, native()));
+                assert!(usual.0.len() > 1000);
+                assert!(usual.0 == coded.0, "{method:?} {adaptive}: other bits");
+                assert_eq!(usual.1, coded.1);
+            }
+        }
+    }
+
+    /// LoHuWiKa#364 R2: a run with the plan of an earlier one has the program of the whole step.
+    #[test]
+    fn t364_a_shared_plan_keeps_the_whole_step() {
+        let plans = std::sync::Arc::new(crate::sim::circuit::Plans::default());
+        let cfg = Settings {
+            plans: Some(plans.clone()),
+            ..whole_settings()
+        };
+        let c = ladder(2);
+        let (first, second) = (rows_of(&c, &cfg, true), rows_of(&c, &cfg, true));
+        assert_eq!(plans.made(), 1);
+        assert_eq!((first.2, second.2), (native().then_some(true), first.2));
+        assert!(first.0 == second.0);
+    }
+
+    #[test]
+    fn circuits_the_coded_step_does_not_know_keep_the_loops() {
+        let mut c = Circuit::new();
+        c.voltage("in", "0", pulse(), "").expect("source");
+        c.resistor("in", "a", 10.0).expect("r");
+        c.inductor("a", "0", 1e-5, "i(l)").expect("l");
+        let points = [(0.0, 1e-5), (0.1, 9e-6), (0.5, 4e-6)];
+        let curve = crate::magnetics::InductorCurve::new("L1", &points).expect("curve");
+        c.saturate(2, curve).expect("saturating");
+        let cfg = whole_settings();
+        let (usual, coded) = (rows_of(&c, &cfg, false), rows_of(&c, &cfg, true));
+        assert_eq!(coded.2, None);
+        assert!(usual.0 == coded.0);
+    }
+
+    #[test]
+    #[should_panic(expected = "vector of a routine too short")]
+    #[cfg(all(target_arch = "x86_64", any(windows, target_os = "linux")))]
+    fn coded_step_refuses_a_short_vector() {
+        let (c, cfg) = (ladder(1), whole_settings());
+        let Ok(compiled) = build(&c, &cfg, None) else {
+            panic!("not compiled");
+        };
+        let mut sim = Sim::with(compiled, true);
+        if let Some(whole) = &mut sim.whole {
+            whole.holds(&mut [1.0; 3]);
         }
     }
 

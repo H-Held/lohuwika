@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#180: a DC voltage across an inductor without resistance has no operating point.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, NO_OP_WARNING, SOLVERS};
 

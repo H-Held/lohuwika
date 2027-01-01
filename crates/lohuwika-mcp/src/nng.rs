@@ -46,6 +46,8 @@ pub enum IpcError {
     Timeout,
     /// The peer does not speak NNG REP over IPC.
     Protocol(String),
+    /// A program of another user listens at the path; nothing was sent (LoHuWiKa#351).
+    Foreign,
     /// Other I/O error.
     Io(String),
 }
@@ -148,21 +150,47 @@ fn exchange_with_id<S: Read + Write>(s: &mut S, id: u32, body: &[u8]) -> Result<
     Ok(payload)
 }
 
-/// Connect to `path`, send `body`, wait at most `timeout` for the reply.
+/// Connect to `path`, send `body`, wait at most `timeout` for the reply. Only a server of the
+/// current user gets a byte, checked on the connected socket.
 ///
 /// # Errors
 /// [`IpcError`].
 #[cfg(unix)]
 pub fn call(path: &Path, body: &[u8], timeout: Duration) -> Result<Vec<u8>, IpcError> {
+    call_as(path, body, timeout, nix::unistd::geteuid().as_raw())
+}
+
+/// [`call`] as the user `own`.
+#[cfg(unix)]
+fn call_as(path: &Path, body: &[u8], timeout: Duration, own: u32) -> Result<Vec<u8>, IpcError> {
     use std::os::unix::net::UnixStream;
     let s = UnixStream::connect(path).map_err(|e| connect_error(&e))?;
+    if crate::peer::user(&s).map_err(|e| io_error(&e))? != own {
+        return Err(IpcError::Foreign);
+    }
     // One limit for the whole request: a peer that drips bytes is cut off too.
     let mut s = crate::deadline::Deadline::new(s, timeout);
     exchange(&mut s, body)
 }
 
-/// Connect to `path`, send `body`, wait at most `timeout` for the reply. The pipe has no
-/// time limit of its own: the request runs in a thread; after the limit the thread is left
+/// Does something listen at `path`? Connects and closes; sends nothing.
+#[cfg(unix)]
+#[must_use]
+pub fn listening(path: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(path).is_ok()
+}
+
+/// Does something listen at `path`? Opens and closes the pipe; sends nothing.
+#[cfg(windows)]
+#[must_use]
+pub fn listening(path: &Path) -> bool {
+    let mut name = std::ffi::OsString::from(r"\\.\pipe\");
+    name.push(path.as_os_str());
+    open_pipe(&name, std::time::Instant::now() + Duration::from_secs(1)).is_ok()
+}
+
+/// Connect to `path`, send `body`, wait at most `timeout` for the reply. Only a server of the
+/// current user gets a byte, checked on the open pipe. The pipe has no time limit of its own: the request runs in a thread; after the limit the thread is left
 /// to end when the pipe closes.
 ///
 /// # Errors
@@ -177,7 +205,13 @@ pub fn call(path: &Path, body: &[u8], timeout: Duration) -> Result<Vec<u8>, IpcE
         let until = std::time::Instant::now() + Duration::from_secs(1).min(timeout);
         let r = open_pipe(&name, until)
             .map_err(|e| connect_error(&e))
-            .and_then(|mut f| exchange(&mut f, &body));
+            .and_then(|mut f| {
+                if crate::peer::is_own_server(&f) {
+                    exchange(&mut f, &body)
+                } else {
+                    Err(IpcError::Foreign)
+                }
+            });
         let _ = tx.send(r);
     });
     match rx.recv_timeout(timeout) {
@@ -317,5 +351,63 @@ mod tests {
             call(&p, b"", Duration::from_secs(1)),
             Err(IpcError::NotListening)
         );
+        assert!(!listening(&p));
+    }
+
+    /// LoHuWiKa#026: the check for a listener sends no byte.
+    #[cfg(unix)]
+    #[test]
+    fn listening_sends_nothing() {
+        let p = std::env::temp_dir().join(format!("lohuwika-mcp-l{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        let l = std::os::unix::net::UnixListener::bind(&p).unwrap();
+        // Without a connection `accept` fails and does not wait for ever.
+        l.set_nonblocking(true).unwrap();
+        assert!(listening(&p));
+        let mut got = Vec::new();
+        l.accept().unwrap().0.read_to_end(&mut got).unwrap();
+        assert!(got.is_empty());
+        drop(l);
+        // TC-376-1: a program that another test starts holds a copy of the socket until its `exec`.
+        let end = std::time::Instant::now() + Duration::from_secs(5);
+        while listening(&p) {
+            assert!(
+                std::time::Instant::now() < end,
+                "socket file without a listener"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        std::fs::remove_file(&p).unwrap();
+    }
+
+    /// LoHuWiKa#351: a server of another user gets no byte, the own one the request.
+    #[cfg(unix)]
+    #[test]
+    fn a_server_of_another_user_gets_nothing() {
+        use std::os::unix::net::UnixListener;
+        let path = std::env::temp_dir().join(format!("lohuwika-351-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let l = UnixListener::bind(&path).unwrap();
+        let own = nix::unistd::geteuid().as_raw();
+        let server = std::thread::spawn(move || {
+            let received = |l: &UnixListener| {
+                let (mut s, _) = l.accept().unwrap();
+                s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+                let mut got = [0; 8];
+                let n = s.read(&mut got).unwrap();
+                got[..n].to_vec()
+            };
+            [received(&l), received(&l)]
+        });
+        let limit = Duration::from_secs(10);
+        let r = call_as(&path, b"secret", limit, own.wrapping_add(1));
+        assert_eq!(r, Err(IpcError::Foreign));
+        // The own server closes after the handshake of the client.
+        assert_eq!(call(&path, b"secret", limit), Err(IpcError::Closed));
+        assert_eq!(
+            server.join().unwrap(),
+            [vec![], handshake(PROTO_REQ0).to_vec()]
+        );
+        std::fs::remove_file(&path).unwrap();
     }
 }

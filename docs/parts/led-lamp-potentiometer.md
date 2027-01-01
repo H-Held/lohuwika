@@ -31,7 +31,7 @@ X2 vcc 0 generic_lamp_incandescent p_rated=21
 
 [Part file](../../library/parts/loads/generic_led_strip.toml). New drive `dim` (0 to 1) scales the current, on top of
 the parameter `brightness`. Signals `i_total`, `p_total`, `p_led` (LEDs and their series resistors), `p_rail` (copper),
-`v_end` and `v_drop_rail`.
+`v_end` and `v_drop_rail`. `v_nominal` must be above `v_knee`, else the run stops with E1472.
 
 ## `generic_lamp_incandescent`
 

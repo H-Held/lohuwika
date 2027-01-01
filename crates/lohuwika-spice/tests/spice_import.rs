@@ -82,6 +82,19 @@ fn linexact_option_switches_exact_linear_steps() {
 }
 
 #[test]
+fn reduce_option_switches_the_merge_of_elements() {
+    // LoHuWiKa#358: `.options reduce=1` on, `reduce=0` and no option off.
+    let reduce = |line: &str| {
+        let text = format!("o\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n{line}.end\n");
+        let sim = build(&text, &ImportOptions::default()).expect("valid netlist");
+        sim.settings.reduce
+    };
+    assert!(reduce(".options reduce=1\n"));
+    assert!(!reduce(".options reduce=0\n"));
+    assert!(!reduce(""));
+}
+
+#[test]
 fn fixed_step_option_keeps_step_control_defaults() {
     // TC-164-2: `..ImportOptions::default()` for the new fields `fast` and `max_step`
     // (LoHuWiKa#164); the checks are unchanged.
@@ -259,6 +272,18 @@ fn wrong_linexact_value_is_rejected() {
 }
 
 #[test]
+fn wrong_reduce_value_is_rejected() {
+    for value in ["2", "yes", "-1"] {
+        assert_eq!(
+            rejected(&format!(
+                "t\nV1 a 0 1\nR1 a 0 1k\n.tran 1u 1m\n.options reduce={value}\n.end\n"
+            )),
+            "x.cir:5: error: .options reduce: expected 0 or 1"
+        );
+    }
+}
+
+#[test]
 fn unsupported_directive_is_rejected() {
     assert_eq!(
         // TC-064-1: `.ac` instead of `.dc`, which works since LoHuWiKa#064.
@@ -310,9 +335,11 @@ fn pwl_times_must_not_decrease() {
 
 #[test]
 fn unsupported_element_letter_is_rejected() {
+    // Test-Change TC-331-2: F is supported since LoHuWiKa#331; H is the current-controlled
+    // element that is still rejected, with the same message.
     assert_eq!(
-        rejected("t\nV1 a 0 1\nR1 a 0 1k\nF1 a 0 V1 2\n.tran 1u 1m\n.end\n"),
-        "x.cir:4: error: f1: element type F is not supported by lohuwika run"
+        rejected("t\nV1 a 0 1\nR1 a 0 1k\nH1 a 0 V1 2\n.tran 1u 1m\n.end\n"),
+        "x.cir:4: error: h1: element type H is not supported by lohuwika run"
     );
 }
 

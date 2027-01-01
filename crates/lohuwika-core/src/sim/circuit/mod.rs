@@ -32,7 +32,9 @@ mod delay;
 pub mod describe;
 pub mod device;
 pub mod drive;
+pub mod hb;
 pub mod interference;
+mod leakage;
 mod linexact;
 pub mod load;
 pub mod loop_gain;
@@ -44,21 +46,25 @@ mod pin_current;
 pub mod pole_zero;
 mod pulses;
 pub mod ratings;
+mod reduce;
 pub mod settings;
 mod spill;
 pub mod stepwise;
 pub mod table;
 pub mod transient;
+mod vdmos;
 pub mod waveform;
 
 use crate::dual::{make_variables, Dual, Scalar};
 use crate::error::{invalid, Result};
+use crate::expr::Tape;
 use crate::ext::LongDouble;
 use crate::pattern::PatternReport;
 use crate::period_cache::PeriodCacheReport;
 use device::{is_ground, valid_charge, Device, Junction, Kind, Term};
 use std::collections::BTreeMap;
 use std::ops::{Deref, DerefMut};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use ac::{AcError, Admittance, Linear};
@@ -66,6 +72,7 @@ pub use analog::AnalogSegment;
 pub use compiled::reuse::Plans;
 pub use device::{Behaviour, BehaviourGrad};
 pub use drive::{ps_to_s, DriveSegment, PinDrive};
+pub use hb::{HbCheck, HbError, HbResult, HbSetup, HbStability, MAX_HB_HARMONICS};
 pub use interference::{Dip, Harmonic, Interference};
 pub use load::{LoadPeak, LoadSegment, PeakShape};
 pub use loop_gain::{LoopMargins, Margin};
@@ -74,7 +81,7 @@ pub use machine::{
     MachineTransition,
 };
 pub use monitor::{I2cPins, SpiPins};
-pub use noise::{NoisePoint, NoiseSetup, NOISE_KELVIN};
+pub use noise::{NoisePoint, NoiseSetup, BOLTZMANN, ELECTRON_CHARGE, NOISE_KELVIN};
 pub use pin_current::Terminal;
 pub use pole_zero::{PoleZeroError, PoleZeroList, PoleZeroRoot, PoleZeroSetup};
 pub use ratings::{Limits, Quantity, RatingCheck, Violation};
@@ -85,6 +92,7 @@ pub use settings::{
 pub use stepwise::{Snapshot, Transient};
 pub use table::{RowSink, Step, Streamed, Table};
 pub use transient::shooting::{FoundPeriod, ShootResult, ShootSettings, ShootStart};
+pub use vdmos::{VdmosChannel, VdmosGateDrain};
 pub use waveform::{WavePoint, Waveform};
 
 /// Largest control count that gets an exact dual-number gradient; larger expressions keep
@@ -196,6 +204,10 @@ pub struct SimResult {
     pub threads: usize,
     /// Communication links outside of their timing tolerance (LoHuWiKa#041), in time order.
     pub link_violations: Vec<crate::comm::LinkViolation>,
+    /// Why a formula of a behavioural source ran in the interpreter of the compiled solver,
+    /// not in its loops (LoHuWiKa#192), for example `curve in a formula`; `None` when every
+    /// formula ran in the loops, or on the general solver.
+    pub interpreted: Option<&'static str>,
 }
 
 /// Information about one behavioural source (see [`Circuit::behavioural_sources`]).
@@ -291,6 +303,8 @@ pub struct Circuit {
     pub(crate) current_instance: Option<usize>,
     /// Magnetic couplings of linear inductors (LoHuWiKa#109).
     pub(crate) couplings: Vec<Coupling>,
+    /// Common fluxes of saturating coupled windings (LoHuWiKa#328).
+    pub(crate) cores: Vec<Core>,
     /// Pin, load and analog drivers (LoHuWiKa#057, LoHuWiKa#106, LoHuWiKa#243), index = [`Device::drive`].
     pub(crate) drivers: Vec<drive::Driver>,
     /// Unique per circuit object of the process: a [`Snapshot`] restores only into a run
@@ -311,6 +325,10 @@ pub struct Circuit {
     /// State machines (LoHuWiKa#229) and the start values of their slots.
     pub(crate) machines: Vec<machine::MachineAt>,
     pub(crate) slots: Vec<f64>,
+    /// See [`Circuit::set_temperature`].
+    pub(crate) celsius: f64,
+    /// See [`Circuit::keep_net`].
+    pub(crate) kept: Vec<usize>,
 }
 
 /// Source of [`Circuit`] ids.
@@ -322,6 +340,31 @@ pub(crate) struct Coupling {
     pub l1: usize,
     pub l2: usize,
     pub m: f64,
+}
+
+/// Common flux `phi(i1 + turns i2)` of two saturating windings with the device indices `l1` and
+/// `l2` (LoHuWiKa#328). It adds `phi` to the flux of `l1` and `turns phi` to that of `l2`; the
+/// curves of the two devices hold only their leakage fluxes. Every part has one flux of one
+/// current, so the pair stores energy and makes none.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Core {
+    pub l1: usize,
+    pub l2: usize,
+    /// Turns of winding 2 per turn of winding 1, negative for inverse coupling.
+    pub turns: f64,
+    pub curve: crate::magnetics::InductorCurve,
+}
+
+impl Core {
+    /// Magnetising current in amperes of winding 1; `current` gives that of a device.
+    pub fn amps(&self, current: impl Fn(usize) -> f64) -> f64 {
+        current(self.l1) + self.turns * current(self.l2)
+    }
+
+    /// Both windings with their turns.
+    pub fn windings(&self) -> [(usize, f64); 2] {
+        [(self.l1, 1.0), (self.l2, self.turns)]
+    }
 }
 
 /// One winding of [`Circuit::coupled_inductors`]: terminals, inductance and current probe.
@@ -361,6 +404,7 @@ impl Circuit {
             instances: Vec::new(),
             current_instance: None,
             couplings: Vec::new(),
+            cores: Vec::new(),
             drivers: Vec::new(),
             id: NEXT_CIRCUIT_ID.fetch_add(1, Ordering::Relaxed),
             aliases: BTreeMap::new(),
@@ -371,7 +415,22 @@ impl Circuit {
             machines: Vec::new(),
             slots: Vec::new(),
             pins: Vec::new(),
+            celsius: 27.0,
+            kept: Vec::new(),
         }
+    }
+
+    /// Temperature in degC that the parts with registers measure as their die temperature
+    /// (LoHuWiKa#218); 27 without a call. The parameters of the other devices do not change:
+    /// they are values at the temperature of the caller.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let mut c = Circuit::new();
+    /// c.set_temperature(85.0);
+    /// ```
+    pub fn set_temperature(&mut self, celsius: f64) {
+        self.celsius = celsius;
     }
 
     /// Node index of a net, registering it if it is new. `0` and `GND` (any case) are ground.
@@ -653,6 +712,73 @@ impl Circuit {
         }
         let m = k * (h1 * h2).sqrt();
         self.couplings.push(Coupling { l1, l2, m });
+        Ok(())
+    }
+
+    /// Couple two linear inductors that are in the circuit already, with saturation
+    /// (LoHuWiKa#328). `curve` is the inductance of winding `l1` over its own current with
+    /// winding `l2` open; its value at 0 A becomes the inductance of `l1`. Winding `l2` keeps its
+    /// inductance at 0 A and has `n = sqrt(L2 / L1)` turns per turn of `l1`: the core saturates at
+    /// the same ampere-turns. With the flux `phi(i)` of the curve and `s` the sign of `k`:
+    ///
+    /// - `phi1 = (1 - |k|) phi(i1) + |k| phi(i1 + s n i2)`
+    /// - `phi2 = n (1 - |k|) phi(n i2) + s n |k| phi(i1 + s n i2)`
+    ///
+    /// At small currents that is `M = k sqrt(L1 L2)`, as [`couple`](Self::couple). `|k| = 1` is
+    /// allowed: both windings then have the common flux only. A current beyond the table adds one
+    /// entry to [`SimResult::notices`] per winding (`name2` names `l2`) and one for the sum.
+    ///
+    /// ```
+    /// use lohuwika_core::magnetics::InductorCurve;
+    /// use lohuwika_core::sim::circuit::Circuit;
+    /// let curve = InductorCurve::new("L1", &[(0.0, 10e-6), (2.0, 5e-6)]).unwrap();
+    /// let mut c = Circuit::new();
+    /// c.inductor("p", "0", 10e-6, "").unwrap();
+    /// c.inductor("s", "0", 40e-6, "").unwrap();
+    /// c.couple_saturating(0, 1, -0.5, curve.clone(), "L2").unwrap();
+    /// assert!(c.couple_saturating(0, 1, -0.5, curve, "L2").is_err(), "coupled already");
+    /// ```
+    ///
+    /// # Errors
+    /// `|k| > 1`, a device that is no linear inductor, or inductors that are the same or coupled
+    /// already; nothing changed.
+    pub fn couple_saturating(
+        &mut self,
+        l1: usize,
+        l2: usize,
+        k: f64,
+        curve: crate::magnetics::InductorCurve,
+        name2: &str,
+    ) -> Result<()> {
+        if k.is_nan() || k.abs() > 1.0 {
+            return invalid("couple_saturating: coupling k must satisfy |k| <= 1");
+        }
+        let coupled = |l: usize| self.couplings.iter().any(|c| c.l1 == l || c.l2 == l);
+        let linear = |l: usize| {
+            let d = self.devices.get(l)?;
+            (d.kind() == Kind::L && d.curve.is_none() && !coupled(l)).then_some(d.v)
+        };
+        let (Some(_), Some(h2), true) = (linear(l1), linear(l2), l1 != l2) else {
+            return invalid("couple_saturating needs two linear inductors without coupling");
+        };
+        let h1 = curve.inductance(0.0);
+        let n = (h2 / h1).sqrt();
+        let leakage = 1.0 - k.abs();
+        let name = curve.name().to_owned();
+        let own = [
+            (l1, h1, curve.scaled(&name, 1.0, leakage)),
+            (l2, h2, curve.scaled(name2, 1.0 / n, n * n * leakage)),
+        ];
+        for (l, henries, leak) in own {
+            self.devices[l].v = henries;
+            self.devices[l].curve = Some(leak);
+        }
+        self.cores.push(Core {
+            l1,
+            l2,
+            turns: n.copysign(k),
+            curve: curve.scaled(&format!("{name} with {name2}"), 1.0, k.abs()),
+        });
         Ok(())
     }
 
@@ -1493,8 +1619,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         d.probe = probe.to_string();
         self.add(d);
         Ok(())
@@ -1560,8 +1686,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(q);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(q));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1590,8 +1716,8 @@ impl Circuit {
         for c in controls {
             d.terms.push(self.control_term(c)?);
         }
-        d.fn_ = Some(f);
-        d.fg = gradient;
+        d.fn_ = Some(Rc::new(f));
+        d.fg = gradient.map(Rc::new);
         self.add(d);
         Ok(())
     }
@@ -1614,6 +1740,136 @@ impl Circuit {
         let gradient = gradient_of(expr, controls.len());
         self.behavioural_voltage(a, b, controls, f, gradient)?;
         self.attach_reference(reference);
+        Ok(())
+    }
+
+    /// Behavioural current source from `a` to `b` whose current is the formula `tape`
+    /// (LoHuWiKa#192). `controls[k]` names the value of `tape.controls[k]`, as in
+    /// [`behavioural_current`](Self::behavioural_current). Value and exact gradient come from
+    /// [`evaluate`](crate::expr::evaluate) (dual numbers up to [`MAX_DUAL_CONTROLS`]
+    /// controls, differences above), the small-signal analysis gets the exact gradient also
+    /// above. The breakpoints of the tape become breakpoints of the circuit. The compiled
+    /// solver runs the formula in its own loops, with the same bits.
+    ///
+    /// ```
+    /// use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape};
+    /// use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, Waveform};
+    /// // i = 1 mA/V * v(a)
+    /// let i = |op, arg| Instr { op, arg };
+    /// let tape = Tape {
+    ///     code: vec![i(OpCode::Const, 0), i(OpCode::Control, 0), i(OpCode::Mul, 0)],
+    ///     constants: vec![1e-3],
+    ///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
+    ///     max_stack: 2,
+    ///     ..Tape::default()
+    /// };
+    /// let mut c = Circuit::new();
+    /// c.voltage("a", "0", Waveform { high: 2.0, ..Waveform::default() }, "").unwrap();
+    /// c.behavioural_current_tape("b", "0", &["a"], tape, "").unwrap();
+    /// c.resistor("b", "0", 1e3).unwrap();
+    /// let OpOutcome::Converged(op) = c.operating_point(&Settings::default()).unwrap() else {
+    ///     panic!("converges");
+    /// };
+    /// // 2 mA from b through the source to ground: b at -2 V.
+    /// let b = op.voltages.iter().find(|v| v.0 == "b").unwrap().1;
+    /// assert!((b + 2.0).abs() < 1e-6, "{b}");
+    /// ```
+    ///
+    /// # Errors
+    /// As [`behavioural_current`](Self::behavioural_current); a tape that
+    /// [`Tape::check`](crate::expr::Tape::check) refuses, another number of controls than
+    /// the tape reads, or a breakpoint that is not finite.
+    pub fn behavioural_current_tape(
+        &mut self,
+        a: &str,
+        b: &str,
+        controls: &[&str],
+        tape: Tape,
+        probe: &str,
+    ) -> Result<()> {
+        let (f, gradient, wide) = self.tape_functions(controls, &tape)?;
+        self.behavioural_current_grad(a, b, controls, f, gradient, probe)?;
+        self.attach_tape(tape, wide)
+    }
+
+    /// Behavioural voltage source `v(a) - v(b) = tape` (LoHuWiKa#192), otherwise as
+    /// [`behavioural_current_tape`](Self::behavioural_current_tape).
+    ///
+    /// ```
+    /// use lohuwika_core::expr::{ControlKind, ControlRef, Instr, OpCode, Tape};
+    /// use lohuwika_core::sim::circuit::{Circuit, OpOutcome, Settings, Waveform};
+    /// // v(b) = v(a)^2
+    /// let i = |op, arg| Instr { op, arg };
+    /// let tape = Tape {
+    ///     code: vec![i(OpCode::Control, 0), i(OpCode::Sqr, 0)],
+    ///     controls: vec![ControlRef { kind: ControlKind::Node, name: "a".into() }],
+    ///     max_stack: 1,
+    ///     ..Tape::default()
+    /// };
+    /// let mut c = Circuit::new();
+    /// c.voltage("a", "0", Waveform { high: 1.5, ..Waveform::default() }, "").unwrap();
+    /// c.behavioural_voltage_tape("b", "0", &["a"], tape).unwrap();
+    /// c.resistor("b", "0", 1e3).unwrap();
+    /// let OpOutcome::Converged(op) = c.operating_point(&Settings::default()).unwrap() else {
+    ///     panic!("converges");
+    /// };
+    /// let b = op.voltages.iter().find(|v| v.0 == "b").unwrap().1;
+    /// assert!((b - 2.25).abs() < 1e-9);
+    /// ```
+    ///
+    /// # Errors
+    /// As [`behavioural_voltage`](Self::behavioural_voltage) and
+    /// [`behavioural_current_tape`](Self::behavioural_current_tape).
+    pub fn behavioural_voltage_tape(
+        &mut self,
+        a: &str,
+        b: &str,
+        controls: &[&str],
+        tape: Tape,
+    ) -> Result<()> {
+        let (f, gradient, wide) = self.tape_functions(controls, &tape)?;
+        self.behavioural_voltage(a, b, controls, f, gradient)?;
+        self.attach_tape(tape, wide)
+    }
+
+    /// Value, gradient and small-signal gradient of a checked `tape` with `controls`.
+    fn tape_functions(
+        &self,
+        controls: &[&str],
+        tape: &Tape,
+    ) -> Result<(Behaviour, Option<BehaviourGrad>, Option<BehaviourGrad>)> {
+        if let Err(e) = tape.check() {
+            return invalid(format!("behavioural tape: {e}"));
+        }
+        if controls.len() != tape.controls.len() {
+            return invalid(format!(
+                "behavioural tape reads {} control(s), {} given",
+                tape.controls.len(),
+                controls.len()
+            ));
+        }
+        if tape.breakpoints.iter().any(|t| !t.is_finite()) {
+            return invalid("breakpoint time must be finite");
+        }
+        Ok((
+            crate::expr::value(tape.clone()),
+            crate::expr::gradient(tape.clone(), controls.len()),
+            crate::expr::wide_gradient(tape),
+        ))
+    }
+
+    /// Keep `tape` and the small-signal gradient on the device added last, and add the
+    /// breakpoints of the tape (all finite: [`Self::tape_functions`]).
+    fn attach_tape(&mut self, tape: Tape, wide: Option<BehaviourGrad>) -> Result<()> {
+        for &t in &tape.breakpoints {
+            self.breakpoint(t)?;
+        }
+        if let Some(g) = wide {
+            self.small_signal_gradient(g)?;
+        }
+        if let Some(d) = self.devices.last_mut() {
+            d.tape = Some(tape);
+        }
         Ok(())
     }
 
@@ -1778,6 +2034,7 @@ impl Circuit {
     pub fn run_with_warning(&self, settings: &Settings, warning: &mut String) -> Result<SimResult> {
         if settings.compiled
             || settings.linexact
+            || settings.reduce
             || settings.pattern.is_some()
             || settings.shoot.is_some()
         {
@@ -1839,7 +2096,7 @@ impl Circuit {
         warning: &mut String,
         sink: &mut dyn FnMut(&[f64]),
     ) -> Result<SimResult> {
-        if settings.compiled || settings.linexact || settings.shoot.is_some() {
+        if settings.compiled || settings.linexact || settings.reduce || settings.shoot.is_some() {
             let table = table::run(self, settings, warning, None, None)?;
             table.rows().for_each(|r| sink(&r));
             return Ok(table.result);
@@ -2166,6 +2423,32 @@ impl Circuit {
                 Ok(())
             }
             _ => invalid("set_value needs a resistor, capacitor or linear inductor"),
+        }
+    }
+
+    /// Value that [`set_value`](Self::set_value) or [`set_source`](Self::set_source) would change
+    /// (LoHuWiKa#074). `None`: another kind of device, or a source with a waveform.
+    ///
+    /// ```
+    /// use lohuwika_core::sim::circuit::{Circuit, Waveform};
+    /// let mut c = Circuit::new();
+    /// c.resistor("a", "0", 1e3).unwrap();
+    /// c.voltage("a", "0", Waveform { high: 5.0, ..Waveform::default() }, "").unwrap();
+    /// c.diode("a", "0", 1e-14, 0.02585).unwrap();
+    /// assert_eq!([0, 1, 2].map(|d| c.value(d)), [Some(1e3), Some(5.0), None]);
+    /// ```
+    #[must_use]
+    pub fn value(&self, device: usize) -> Option<f64> {
+        let d = self.devices.get(device)?;
+        let constant = Waveform {
+            high: d.wave.high,
+            ..Waveform::default()
+        };
+        match d.kind() {
+            Kind::R | Kind::C | Kind::L if d.curve.is_none() => Some(d.v),
+            Kind::V if d.drive.is_none() && d.wave == constant => Some(d.wave.high),
+            Kind::I if d.drive.is_none() && !d.shaped => Some(d.v),
+            _ => None,
         }
     }
 

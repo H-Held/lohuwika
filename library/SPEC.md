@@ -93,12 +93,15 @@ Rules:
   matches any number of directories. An entry without wildcards must name an
   existing file [E0002]. A pattern that matches no file is a warning [W0120].
 - The library name follows the identifier rule above [E0012]; the version is
-  a semantic version `MAJOR.MINOR.PATCH` with optional `-prerelease` [E0014].
+  a semantic version `MAJOR.MINOR.PATCH` with optional `-prerelease` [E0014]. The
+  parts of a prerelease between the dots are not empty, and numbers have no
+  leading zeros: `1.0.0-rc.1`, not `1.0.0-rc.01`.
 - A dependency `path` must lead to a manifest [E0121] whose `name` equals the
   dependency `name` [E0121]. If `version` is given, the dependency version
   must satisfy it [E0122]. Version requirements are a comma-separated list of
   comparators `=`, `>`, `>=`, `<`, `<=`, `^` (same major version, at least the
-  given version) and `~` (same major and minor version, at least the given
+  given version; with major version 0 also the same minor version:
+  `^0.2.0` accepts `0.2.5`, not `0.3.0`) and `~` (same major and minor version, at least the given
   version); all comparators must hold.
 - Dependency cycles are errors [E0126].
 - Part ids must be unique inside one library [E0011].
@@ -221,6 +224,7 @@ rel_tol = 1e-6
 | `parameters` | array of tables | no | user-visible parameters |
 | `drives` | array of tables | no | driving quantities such as irradiance or speed, see 6.3 |
 | `reference_layout` | table | no | places of the capacitors in the layout of the manufacturer, see 6.4 |
+| `fuse` | table | no | ratings and time-current curve of a fuse, see 13.6 |
 | `features` | array of tables | no | optional behaviours |
 | `curves` | array of tables | no | CSV-based curves |
 | `model` | table | yes | how the part is simulated |
@@ -619,7 +623,9 @@ Nodes inside a model are: the part's pin names, the names in
 [E0070] (with suggestion), a missing required one [E0071]. A wrong number of
 nodes is [E0042]. Parameter values may be expressions; units of quantity
 strings are checked against the table [E0031]. Parameters not given take the
-usual SPICE defaults.
+usual SPICE defaults. Values are for 27 degC; `R`, `D` and `M` follow the circuit
+temperature, unless the part has a drive in `degC`
+([docs/api/temperature.md](../docs/api/temperature.md)).
 For `D`, the breakdown emission coefficient `nbv` defaults to `n`, as in ngspice;
 `nbv` <= 0 stops the run with `E0545 diode <item>: nbv must be > 0`.
 
@@ -1016,6 +1022,7 @@ and strictly increasing [E0092], y positive [E0033].
 | `gap_position` | string | `center_leg`, `outer_leg`, `none` |
 | `gap_width_mm` | number | air gap in mm, not negative [E0033] |
 | `winding_return` | string | `toroid` only: `top` or `outside` (return wire of a single-layer winding) |
+| `winding_return_radius` | quantity `m` | `toroid` only, optional: radius of the return wire around the ring, positive; needs `winding_return` and `stray_dipole` [E0005]. `lohuwika layout stray` then takes the winding and the return as two rings (LoHuWiKa#290) |
 
 A key of another construction is [E0004]; a key a construction needs is
 missing: [E0005].
@@ -1035,25 +1042,29 @@ nested parts do not count [E1371].
 | Table | `.tran`, `--shoot`, `lohuwika test`, `library-test` | `.ac`, `.loop`, `.noise` | `.pz` | `.op`, `.dc` |
 |---|---|---|---|---|
 | `l_vs_current` | L(I) at every time | L at the operating point | L at the operating point | not needed: an inductor is a short |
-| `l_vs_current`, `coupling` not 0 | no effect, warning | no effect, warning | no effect, warning | not needed |
 | `z_vs_frequency`, `z_vs_current` | no effect, warning: the plain elements count | \|Z\| of the tables at the operating point | no effect, warning: the plain elements count | not needed |
 
 - `l_vs_current` belongs to the element of type `L` in `[model]`; elements inside of nested parts do not
   count. With `coupling = 0`, or with one winding switched off, it counts for each winding. A part with no or
-  with several `L` elements gets a warning. A single `L` that its `feature` switches off needs no table.
+  with several `L` elements that are not `coupled` gets a warning. A single `L` that its `feature` switches off needs no table.
 - The table counts for the magnitude of the current. The flux is its integral, so a closed current cycle
   takes no energy.
 - The value `l` of the element, with the parameters of the instance, is the inductance at 0 A. The
   table gives the shape: `L(I) = l * table(I) / table(first point)`.
+- With `coupling` not 0 the table is that of the first `L` element with the other winding open (LoHuWiKa#328). With its flux
+  `phi`, `s` the sign of `k` and `n = sqrt(L2 / L1)`: `phi1 = (1 - |k|) phi(i1) + |k| phi(i1 + s n i2)` and
+  `phi2 = n (1 - |k|) phi(n i2) + s n |k| phi(i1 + s n i2)`. At small currents that is `M = k sqrt(L1 L2)`. Reason and limits:
+  [inductors.md](../docs/parts/inductors.md#coupled-windings-that-saturate).
 - The bead tables need one `L` and one `R` parallel to it in `[model]`, else the engine warns. The
   impedance of both gets the same factor, so that with the default parameters its magnitude is
   `z_vs_frequency(f) * z_vs_current(I) / z_vs_current(first point)`. The phase stays that of `L` and `R`,
   because the tables have none. Other elements, for example the DC resistance, come on top. Other
   parameters of the instance change the impedance as they change that of `L` parallel to `R`. Below
   the first and above the last frequency the factor of that point holds.
-- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`. `.pz` uses
-  `l_vs_current`.
-- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead.
+- When a part has bead tables, `.ac`, `.loop` and `.noise` use them and not its `l_vs_current`, with a warning:
+  `z_vs_current` has the effect of the current already. `.pz` uses `l_vs_current`.
+- A current above the last point of `l_vs_current` or `z_vs_current` gives one notice per inductor or bead, and one for the common flux
+  of coupled windings.
 - Each warning names the instance. `library-test` does not print warnings.
 
 ```toml
@@ -1110,6 +1121,52 @@ count = 4
 
 Values are facts from the datasheet named in `[part.source]`. A value that is not known stays
 out.
+
+### 13.6 Fuses (`[fuse]`)
+
+Optional (LoHuWiKa#038): rated currents of a fuse with the data of its element, and the time windows of
+its time-current curve. Use: [docs/parts/fuses.md](../docs/parts/fuses.md).
+
+```toml
+[[fuse.ratings]]
+rating_a = 25
+r_cold = "2.52 mOhm"
+c_th = 0.0098
+r_th = 63.4
+
+[[fuse.curve]]
+multiple = 2.0
+t_min = 0.15
+t_max = 5
+source = "ISO 8820-3 operating times"
+```
+
+| Table | Key | Type | Meaning |
+|---|---|---|---|
+| `fuse.ratings` | `rating_a` | quantity `A`, required | rated current, above 0 [E0922], each once [E0013] |
+| | `r_cold` | quantity `Ohm`, required | resistance at 25 degC, positive |
+| | `c_th` | quantity `J/K`, required | heat capacity of the element, positive |
+| | `r_th` | quantity `K/W`, required | thermal resistance from the element to the surroundings, positive |
+| `fuse.curve` | `multiple` | number, required | multiple of `rating_a`, positive |
+| | `t_min`, `t_max` | quantity `s` | shortest and longest time to blow; at least one [E0005], `t_min` not above `t_max` [E0034]. Without `t_max` the fuse may hold for ever |
+| | `rating_from`, `rating_to` | quantity `A` | the window is only for ratings from and to this value |
+| | `source` | string, required | name of the source, no copied text or figure |
+| | `assumed` | boolean | the limit is no standard value; for the reader |
+
+- The part needs the parameters `rating_a`, `r_cold`, `c_th`, `r_th`, `t_melt` (degC) and `tempco` (1/K) of type `real` or
+  `integer`, with a number as default [E0005]. The default of `rating_a` is one of the rows [E0920].
+- **Instance:** the row of `rating_a` gives `r_cold`, `c_th` and `r_th` their values, not the defaults of the
+  parameters. Another rating is [E0920], 0 or less is [E0922].
+- **Element:** `c_th * dT/dt = I^2 * R(T) - (T - T_ambient) / r_th` with
+  `R(T) = r_cold * (1 + tempco * (T - 25 degC))`. It blows at `T = t_melt`.
+- **Check of the curve:** a constant current from the cold state, 25 degC. Every rating must be inside of every
+  window [E0921]. The check uses the table, not `[model]`: `[[tests]]` show that both agree.
+- **Event:** a part with a state machine that has the variables `blown`, `t_blow`, `i_blow` and `temp_blow` gives the
+  line `fuse <ref> blew at t = <s> s, I = <A> A, T_element = <degC> °C` at the end of a run.
+- `lohuwika-libcheck check --datasheet-points <csv> <part.toml>` fits `r_th` and `c_th` of the default rating to
+  own points (columns `multiple_in,t_blow_s`) and prints them. It changes no file. A point that the best fit misses by
+  more than a factor of 2 is [E0921].
+- Needs `format_version = "0.2"` [E0003].
 
 ## 14. Reference tests
 
@@ -1209,7 +1266,7 @@ it is a common mistake. Write `1meg` or `1e6`.
 | Name | Meaning |
 |---|---|
 | `time` | simulation time in s |
-| `temp` | circuit temperature in degC |
+| `temp` | circuit temperature in degC, default 27 |
 | `pi` | 3.14159... |
 | `time_in_state` | state machines only: time since the current state was entered |
 
@@ -1340,6 +1397,9 @@ features = { esr = true }
   of a sweep, `params` outside of the limits. No new key.
 - 0.2 (2026-12-26): element `type = "charge"` with `q` (section 9.3), function `ddt(x)` (section
   15.3), code E0501 (LoHuWiKa#216). Additive. `ddt` is now a reserved name.
+- 0.2 (2026-12-30): optional `[fuse]` (section 13.6), codes E0920 to E0922; `pwl` reads the table of
+  `lohuwika layout thermal --csv` (section 19) (LoHuWiKa#038). Additive.
+- 0.2 (2026-12-31): `l_vs_current` counts for coupled windings (section 13.4, LoHuWiKa#328). No new key.
 
 ## 19. Measurement files
 
@@ -1362,6 +1422,9 @@ time[ms],speed[rpm],current[mA]
 - The first column increases strictly. All values are finite numbers.
 - A `# Source:` line should say where the data comes from. It is required for shipped profiles.
 - The program only reads these files.
+- **Board temperatures:** the table of `lohuwika layout thermal --csv` is a measurement file for `pwl` too
+  (LoHuWiKa#038): time `t_s`, columns `T(<REF.PAD>)` and `T(<REF>)` in degC. The row `inf` (steady state) is
+  left out.
 
 | Code | Text after `measurement '<file>': ` |
 |---|---|

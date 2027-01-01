@@ -139,12 +139,17 @@ pub fn read(root: &Sx) -> Result<(Shape, BTreeMap<String, Extra>), LayoutError> 
     ))
 }
 
-fn layer(item: &Sx) -> Option<&str> {
+pub(crate) fn layer(item: &Sx) -> Option<&str> {
     item.child("layer").and_then(|l| l.str_arg(0))
 }
 
 /// One `gr_*` / `fp_*` shape: open paths (line, arc) or closed loops (rect, circle, poly).
-fn shape(g: &Sx, map: &dyn Fn(Pt) -> Pt, open: &mut Vec<Vec<Pt>>, closed: &mut Vec<Vec<Pt>>) {
+pub(crate) fn shape(
+    g: &Sx,
+    map: &dyn Fn(Pt) -> Pt,
+    open: &mut Vec<Vec<Pt>>,
+    closed: &mut Vec<Vec<Pt>>,
+) {
     let head = g.head().unwrap_or("");
     let kind = head.trim_start_matches("gr_").trim_start_matches("fp_");
     match kind {

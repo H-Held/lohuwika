@@ -14,6 +14,20 @@ the netlist, `2u`); it wins over the `.tran` tmax. Without it the largest step i
 else `min(tstep, (tstop - tstart) / 50)`. `--fast[=1|2|3]` trades accuracy for time:
 [fast-mode.md](fast-mode.md).
 
+## Options that need `.tran`
+
+`--fast`, `--max-step`, `--max-steps`, `--format bin` and `--thin` have no effect on `.op`, `.dc`, `.ac`, `.noise`, `.pz` and
+`.loop`. With such a netlist each of them is a usage error (LoHuWiKa#323):
+
+| Case | Message | Exit |
+|---|---|---|
+| first of these options, no `.tran` | `lohuwika: error: <option> needs a .tran analysis` | 2 |
+| `--format bin` or `--thin` with `.dc`, `.ac`, `.noise`, `.pz` or `.loop` | `lohuwika: error: <option> cannot be used with <analysis>`, for `.loop` its `.ac` line | 2 |
+| `--reuse` | `lohuwika: error: --reuse needs a .tran analysis and excludes --cosim and --power` | 1 |
+
+`--cache` only gives the notice `cache: off without .tran`. `--fixed-step` stays allowed: it also changes the
+Newton iteration of the operating point. `.options fast` in the netlist has no effect there and is no error.
+
 ## Step limit (`--max-steps`)
 
 Ticket: LoHuWiKa#118. A run stops after a number of step attempts (accepted and
@@ -97,23 +111,25 @@ code 2, before anything is written (LoHuWiKa#271).
 | `--live: 'x.inc' is a file the netlist includes` | `run x.cir --mc 9 --live file:x.inc` |
 | `--live and -o write the same file 'x.csv'` | `run x.cir --mc 9 --live file:x.csv -o x.csv` |
 | `-o: 'runs/2.csv' is a file the netlist includes` | `run x.cir --mc 9 -o runs/` |
+| `-o: 'b.kicad_pcb' is the board of the netlist` | `run x.cir -o b.kicad_pcb` with `.board "b.kicad_pcb"`; also its config |
 | `-o: 'm.csv' is a file of a '.stim' line` | `run x.cir -o m.csv` with `.stim X1 x pwl file=m.csv` |
 
 - **Outputs of `run`:** `-o`, `--live file:`, `--op-out`, `--fft-out` with the files of the further
   spectra (`.fft` lines in included files count), `--events`, `--report`; with `-o <dir>/` the files
   `<dir>/<run>.csv` or `.bin`, whatever the number of runs. Files of an earlier run are written again.
-- **Inputs of `run`:** the netlist, the files it includes, the files of its `.stim` lines, its project file, the files of `--reuse`,
+- **Inputs of `run`:** the netlist, the files it includes, the files of its `.stim` lines, its
+  [board](pcb-coils.md) with config, its project file, the files of `--reuse`,
   `--cosim` and `--power`, the files of the part libraries.
 - **Other commands**, each with its own inputs: `convert -o`, `import asc -o`, `test -o`, `report --pdf`,
   `robust --json`, `emi --json` and `--png`, `trace --html`, `mech --json` and `--png-dir`, `route --out` and `--json`,
-  `layout --loss-out`, `--png` and `--view`. A config with the old default name (`mspice-layout.toml`,
+  `layout --loss-out`, `--png`, `--view`, `--csv`, `--netlist` and the images of `--png-every`. A config with the old default name (`mspice-layout.toml`,
   `mspice-mech.toml`) is protected when it is read. For `report --pdf` the results, their waveforms and
   their netlists are inputs; for a file that ends with `.pdf` only the project file, the netlist with its
   included files and `[report] sources` are checked.
 - **Same file:** by the file, not by its name: `./x.cir`, a symbolic link, on Linux and macOS also a hard
   link. Devices and pipes such as `/dev/null` and `/dev/stdout` are not checked.
 - **Not found:** a hard link on Windows; on a file system without upper and lower case two new files whose
-  names differ only in case; images in the folder of `layout --png-dir`; symbol files of `import asc`; a data file of a library
+  names differ only in case; images of `layout field` in the folder of `--png-dir`; symbol files of `import asc`; a data file of a library
   [dependency](library.md) outside of the `--library` folders; files named in the `--cosim` file. A file
   that another program changes between the check and the writing is not protected.
 
@@ -132,9 +148,21 @@ Notices of the engine follow after the run in the same form, with `notice: `: a
 [SPI clock above the maximum](power-monitor.md#spi-and-alert) or an
 [I²C time that is too short](power-monitor.md#i2c). `lohuwika robust` does not print them.
 
+## Corners of sources
+
+A step ends at every corner of a PULSE and PWL source, whatever the largest step is: no pulse is lost or cut. That holds late in
+a long run too: only corners closer together than about 2e-15 of the time (7 ps after an hour), or 1 fs (PWL) and 0.1 ps (PULSE) early
+in a run, count as one (LoHuWiKa#400). Before LoHuWiKa#393 a corner after the end of a period could be missed. Then single pulses were
+too small when the largest step was larger than a pulse. Such runs give other results now; runs with smaller steps can change in the
+last digits.
+
+The error of a step inside of a short pulse counts too. Before LoHuWiKa#403 steps below a millionth of the largest step were taken
+whatever their error was: a pulse of 2 ns with a largest step of 1 s could lose 6 % of its charge.
+
 ## Fixed steps (`--fixed-step`)
 
-Steps of the `.tran` maximum step instead of the adaptive step control.
+Steps of the `.tran` maximum step instead of the adaptive step control. Since LoHuWiKa#364 on the
+compiled solver, 3 to 8 times faster, as `.options method=gear`.
 Shorter steps only where needed:
 
 - Breakpoints of V and I sources (PULSE, PWL corners) and switch events.
@@ -206,7 +234,7 @@ Errors are `lohuwika_core::Error` values; the message starts with the code.
 | Code | Text |
 |---|---|
 | E0350 | `E0350: advance_to: time <t> is before current time <t0>`; current time = last `advance_to` target (0 after `start`) |
-| E0351 | `E0351: restore: snapshot belongs to another circuit`: snapshot of another `Circuit` object, or the circuit changed since (unknowns, devices, junctions); state unchanged |
+| E0351 | `E0351: restore: snapshot belongs to another circuit` (also with `resume`): snapshot of another `Circuit` object, or the circuit changed since (unknowns, devices, junctions); state unchanged |
 | E0352 | `E0352: <method> called before start` with `<method>` `advance_to`, `snapshot`, `restore` or `result`; also after a failed `start` |
 | E0353 | `E0353: advance_to: simulation failed at t=<t>: <engine message>`: `<t>` last accepted point, engine message as from `Circuit::run`; state stays at the last accepted step, samples up to it kept, `restore` works |
 | E0354 | `E0354: advance_to: time <t> is after stop time <stop>`; `E0354: advance_to: time must be a number, got NaN` |

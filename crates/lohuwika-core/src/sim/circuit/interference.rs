@@ -203,7 +203,7 @@ const TAIL_TAUS: f64 = 40.0;
 
 /// Tolerance for "an edge just reached is not hit again" (as [`super::Waveform::next_event`]).
 fn after(t: f64) -> f64 {
-    t + 1e-13 * 1.0_f64.max(t.abs())
+    super::waveform::reached_periodic(t)
 }
 
 /// Number of the last pulse that has started at `t` (tolerance of [`after`]), from 0.
@@ -256,6 +256,14 @@ impl Interference {
             phase: 0.0,
             harmonics: Vec::new(),
             dips: Vec::new(),
+        }
+    }
+
+    /// Start in s of a source that repeats from then on; 0 for the others.
+    pub(super) fn start(&self) -> f64 {
+        match self {
+            Self::RfAm { delay, .. } | Self::Wifi { delay, .. } => *delay,
+            _ => 0.0,
         }
     }
 
@@ -374,7 +382,13 @@ impl Interference {
                     return if tau < *rise { amp * tau / rise } else { *amp };
                 }
                 let period = burst / duty;
-                let tau = (t - delay) % period;
+                let mut tau = (t - delay) % period;
+                if *rise == 0.0 && super::waveform::jump_reached(period - tau, t) {
+                    tau = 0.0;
+                }
+                if *rise == 0.0 && super::waveform::jump_reached(burst - tau, t) {
+                    return 0.0;
+                }
                 if tau < *rise {
                     amp * tau / rise
                 } else if tau < *burst {
@@ -934,6 +948,25 @@ mod tests {
             bad.validate().expect_err("invalid").to_string(),
             "invalid cutsine parameters"
         );
+    }
+
+    /// LoHuWiKa#401 C3: without a rise time the burst is on at every start of a period.
+    #[test]
+    fn t401_c3_wifi_at_the_start_of_a_burst() {
+        for delay in [0.0, 1e-3] {
+            let w = Interference::Wifi {
+                amp: 2.0,
+                burst: 1e-6,
+                duty: 0.1,
+                rise: 0.0,
+                delay,
+            };
+            for k in 0..500 {
+                let start = delay + f64::from(k) * 1e-5;
+                assert_eq!(w.at(start), 2.0, "{delay} {k}");
+                assert_eq!(w.at(start + 5e-6), 0.0, "{delay} {k}");
+            }
+        }
     }
 
     #[test]

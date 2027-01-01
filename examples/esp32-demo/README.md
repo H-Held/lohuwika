@@ -7,7 +7,7 @@ the circuit around it ([co-simulation](../../docs/api/cosim.md)).
 |---|---|---|
 | GPIO2 | 330 Ω and a red LED to ground | toggles every 1 ms |
 | GPIO43 (UART0 TX) | 10 kΩ to ground | 115200 baud 8N1: boot log of the chip, then `tick <n>` every 10 ms, `btn` after each rising edge on GPIO4 |
-| GPIO4 | button line: step 0 V to 3.3 V at 48 ms behind 10 kΩ / 1 µF | input with interrupt |
+| GPIO4 | button line: step 0 V to 3.3 V at 58 ms behind 10 kΩ / 1 µF | input with interrupt |
 
 Files: `circuit.cir` (circuit, measurements, limits), `cosim.toml` (pin map and
 address of the emulator), `expected.json` (run report of a reference run).
@@ -72,7 +72,7 @@ tbtn   | 0.0138629  | s    | 0.0136  | 0.0142  | PASS
 | `period`: blink period at GPIO2 | 2 · 1 ms | 2.000 ms | 2 ms ± 2 % |
 | `tbtn`: step until GPIO4 is high (0.75 · 3.3 V) | 10 ms · ln 4 = 13.86 ms | 13.863 ms | 13.6 ms to 14.2 ms |
 
-`esp32-events.jsonl` holds every pin event. GPIO2 starts at about 43 ms (the
+`esp32-events.jsonl` holds every pin event. GPIO2 starts at about 53 ms (the
 boot of the chip). From then on GPIO43 sends these lines:
 
 ```text

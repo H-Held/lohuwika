@@ -12,15 +12,19 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use super::definitions::{collect_definitions, first_assignment, skip_words, words, Definitions};
+use super::definitions::{
+    collect_definitions, first_assignment, skip_words, words, Definitions, Scope,
+};
 use super::model::{
     CardParam, Deck, Directive, FlatElement, FlatModel, FlatNetlist, FlattenOptions, PartCard,
     ReportItem, ReportKind,
 };
+use crate::board::{Coils, NetPin, Used};
 use crate::expr::{
-    evaluate_parameter_expression, fmt_g17, fold, parse_expression, resolve, to_string, ExprError,
-    Resolver,
+    evaluate_parameter_expression, fmt_g17, fold, parse_expression, parse_spice_number, resolve,
+    to_string, ExprError, Resolver,
 };
+use crate::import::{Diagnostic, ABSOLUTE_ZERO};
 use crate::lexer::{first_word, split_assignments, tokenize_line, trim, Line, SourceLoc};
 
 /// Values of one parameter level.
@@ -86,6 +90,27 @@ fn device_name(f: &Frame, n: &str) -> String {
     }
 }
 
+/// An element that a `.board` line adds: no part of a subcircuit, one argument.
+fn of_board(kind: char, name: String, arg: String, loc: SourceLoc) -> FlatElement {
+    FlatElement {
+        kind,
+        path: String::new(),
+        local_name: name.clone(),
+        name,
+        nodes: Vec::new(),
+        pins: Vec::new(),
+        model: String::new(),
+        refs: Vec::new(),
+        args: vec![arg],
+        expr_key: String::new(),
+        expr_text: String::new(),
+        expr: None,
+        series_ohms: None,
+        trace: false,
+        loc,
+    }
+}
+
 /// Model types the import supports.
 fn model_type_supported(t: &str) -> bool {
     matches!(t, "d" | "npn" | "pnp" | "nmos" | "pmos" | "vdmos" | "sw")
@@ -112,6 +137,7 @@ fn directive_known(d: &str) -> bool {
             | ".loop"
             | ".noise"
             | ".pz"
+            | ".hb"
             | ".meas"
             | ".measure"
             | ".check"
@@ -121,6 +147,7 @@ fn directive_known(d: &str) -> bool {
             | ".title"
             | ".step"
             | ".stim"
+            | ".board"
     )
 }
 
@@ -171,6 +198,13 @@ struct Flattener {
     reported_models: BTreeSet<String>,
     /// `X` cards without a subcircuit are library parts (LoHuWiKa#010).
     parts: bool,
+    /// Coils of the board (LoHuWiKa#178) and whether there is a `.board` line.
+    coils: Coils,
+    /// The inductors with a coil that has values (LoHuWiKa#362).
+    used: Vec<Used>,
+    boards: bool,
+    /// What the lines outside of subcircuits connect to which net (LoHuWiKa#360).
+    connections: Vec<(String, NetPin)>,
 }
 
 /// Split the `+feature` and `-feature` words off an `X` card: the rest of the text and the
@@ -203,27 +237,28 @@ fn split_switches(text: &str) -> (String, Vec<(String, bool)>) {
 }
 
 impl Flattener {
-    fn note(
-        &mut self,
-        loc: &SourceLoc,
-        element: &str,
-        feature: String,
-        kind: ReportKind,
-        reason: String,
-    ) {
+    /// Report something that is not supported.
+    fn note(&mut self, loc: &SourceLoc, element: &str, feature: String, reason: String) {
         self.out.report.push(ReportItem {
             file: loc.file.clone(),
             line: loc.line,
             element: element.to_owned(),
             feature,
-            kind,
+            kind: ReportKind::Unsupported,
             reason,
         });
     }
 
+    /// Value of the parameter `n` in level `level`, or of `temper`, the circuit temperature
+    /// (LoHuWiKa#218).
+    fn name(&self, level: usize, n: &str) -> Option<f64> {
+        let temper = || self.out.temperature.filter(|_| n == "temper");
+        lookup(&self.params, level, n).or_else(temper)
+    }
+
     /// Value of expression `text` in parameter level `level`.
     fn eval(&self, text: &str, level: usize) -> Result<f64, ExprError> {
-        evaluate_parameter_expression(text, |n| lookup(&self.params, level, n))
+        evaluate_parameter_expression(text, |n| self.name(level, n))
     }
 
     /// Evaluate `.param` assignments into level `into`, repeated until no more progress so
@@ -260,11 +295,36 @@ impl Flattener {
                     &locs[k],
                     element,
                     format!(".param {}", ps[k].0),
-                    ReportKind::Unsupported,
                     err[k].clone(),
                 );
             }
         }
+    }
+
+    /// Evaluate the global `.param` lines; `overrides` replace theirs.
+    fn global_params(&mut self, scope: &Scope, overrides: &[(String, f64)]) {
+        let stepped = |name: &str| overrides.iter().any(|(n, _)| n == name);
+        let (params, locs): (Vec<_>, Vec<_>) = scope
+            .params
+            .iter()
+            .zip(&scope.param_locs)
+            .filter(|(p, _)| !stepped(&p.0))
+            .map(|(p, l)| (p.clone(), l.clone()))
+            .unzip();
+        for (name, value) in overrides {
+            self.params[0].values.insert(name.clone(), *value);
+        }
+        self.eval_params(&params, &locs, 0, "");
+    }
+
+    /// Temperature of the `.temp` line `l`; `None`: the importer refuses the line.
+    fn temperature_of(&self, l: &Line) -> Option<f64> {
+        let tokens = tokenize_line(&l.text);
+        let [_, value] = tokens.as_slice() else {
+            return None;
+        };
+        let celsius = self.eval(value, 0).ok()?;
+        (celsius.is_finite() && celsius > ABSOLUTE_ZERO).then_some(celsius)
     }
 
     /// Value token: `{...}` and `'...'` are evaluated (formatted with 17 digits), other
@@ -280,7 +340,6 @@ impl Flattener {
                     loc,
                     element,
                     format!("parameter expression {tok}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 );
                 tok.to_owned()
@@ -297,7 +356,7 @@ impl Flattener {
         element: &str,
     ) -> String {
         let r = Resolver {
-            param: Some(Box::new(|n: &str| lookup(&self.params, f.params, n))),
+            param: Some(Box::new(|n: &str| self.name(f.params, n))),
             ..Default::default()
         };
         let resolved = parse_expression(tok).and_then(|e| resolve(&e, &r));
@@ -309,7 +368,6 @@ impl Flattener {
                     loc,
                     element,
                     format!("expression {tok}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 );
                 tok.to_owned()
@@ -329,37 +387,27 @@ impl Flattener {
         None
     }
 
-    /// True when a model `name` is visible from frame `f`.
-    fn model_visible(&self, f: &Frame, name: &str) -> bool {
+    /// Scope that defines the model `name`, as seen from frame `f`.
+    fn model_scope(&self, f: &Frame, name: &str) -> Option<usize> {
         let mut s = Some(f.scope);
         while let Some(i) = s {
             if self.defs.scopes[i].models.contains_key(name) {
-                return true;
+                return Some(i);
             }
             s = self.defs.scopes[i].parent;
         }
-        false
+        None
     }
 
     /// Flattened key of model `name` as seen from frame `f`. The model is evaluated once
     /// per instance of its defining scope. Returns an empty key when it is not defined.
     fn model_ref(&mut self, f: &Rc<Frame>, name: &str, loc: &SourceLoc, element: &str) -> String {
         let defs = Rc::clone(&self.defs);
-        let mut owner = None;
-        let mut s = Some(f.scope);
-        while let Some(i) = s {
-            if defs.scopes[i].models.contains_key(name) {
-                owner = Some(i);
-                break;
-            }
-            s = defs.scopes[i].parent;
-        }
-        let Some(owner) = owner else {
+        let Some(owner) = self.model_scope(f, name) else {
             self.note(
                 loc,
                 element,
                 format!("model {name}"),
-                ReportKind::Unsupported,
                 "model not defined".to_owned(),
             );
             return String::new();
@@ -392,7 +440,6 @@ impl Flattener {
                         &md.loc,
                         &key,
                         format!("model parameter {pk}"),
-                        ReportKind::Unsupported,
                         e.message().to_owned(),
                     ),
                 }
@@ -405,7 +452,6 @@ impl Flattener {
                 loc,
                 element,
                 format!("model type {mtype}"),
-                ReportKind::Unsupported,
                 format!("model type not supported (model {key})"),
             );
         }
@@ -417,9 +463,8 @@ impl Flattener {
     fn expression(&mut self, f: &Rc<Frame>, e: &mut FlatElement, text: &str, loc: &SourceLoc) {
         e.expr_text = text.to_owned();
         let res = {
-            let params = &self.params;
             let r = Resolver {
-                param: Some(Box::new(move |n: &str| lookup(params, f.params, n))),
+                param: Some(Box::new(|n: &str| self.name(f.params, n))),
                 node: Some(Box::new(move |n: &str| node_name(f, n))),
                 device: Some(Box::new(move |n: &str| device_name(f, n))),
                 constant_only: false,
@@ -443,7 +488,7 @@ impl Flattener {
                     feature = format!("function {}", &msg[a..end]);
                 }
                 let name = e.name.clone();
-                self.note(loc, &name, feature, ReportKind::Unsupported, msg);
+                self.note(loc, &name, feature, msg);
             }
         }
     }
@@ -464,6 +509,22 @@ impl Flattener {
         }
     }
 
+    /// Net of pin `k` of the element or instance `name` for the node `n`: outside of
+    /// subcircuits the pad on the board, if its copper counts (LoHuWiKa#360).
+    fn pad_node(&mut self, f: &Frame, name: &str, k: usize, n: &str) -> String {
+        let net = node_name(f, n);
+        if !f.path.is_empty() {
+            return net;
+        }
+        let pin = NetPin {
+            element: name.to_owned(),
+            number: k + 1,
+            sense: k >= 2 && name.starts_with(['e', 'g', 's']),
+        };
+        self.connections.push((net.clone(), pin));
+        self.coils.pad(name, net)
+    }
+
     /// Node names of tokens 1..=n (report when there are too few).
     fn nodes(
         &mut self,
@@ -473,8 +534,8 @@ impl Flattener {
         n: usize,
         loc: &SourceLoc,
     ) {
-        for t in tok.iter().skip(1).take(n) {
-            e.nodes.push(node_name(f, t));
+        for (k, t) in tok.iter().skip(1).take(n).enumerate() {
+            e.nodes.push(self.pad_node(f, &e.name, k, t));
             e.pins.push(pin_of(f, t));
         }
         if tok.len() <= n {
@@ -483,7 +544,6 @@ impl Flattener {
                 loc,
                 &name,
                 "nodes".to_owned(),
-                ReportKind::Unsupported,
                 format!("too few nodes ({n} expected)"),
             );
         }
@@ -505,7 +565,6 @@ impl Flattener {
                     loc,
                     &name,
                     "value".to_owned(),
-                    ReportKind::Unsupported,
                     "expression of the form key=... expected".to_owned(),
                 );
             }
@@ -541,6 +600,8 @@ impl Flattener {
             expr_key: String::new(),
             expr_text: String::new(),
             expr: None,
+            series_ohms: None,
+            trace: false,
             loc: l.loc.clone(),
         };
         if !self.names.insert(e.name.clone()) {
@@ -549,7 +610,6 @@ impl Flattener {
                 &l.loc,
                 &name,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate element name after flattening".to_owned(),
             );
         }
@@ -558,6 +618,16 @@ impl Flattener {
             'r' | 'c' | 'l' | 'v' | 'i' => {
                 self.nodes(f, &mut e, &tok, 2, loc);
                 self.store_args(f, &mut e, &tok, 3, loc);
+                if kind == 'l' {
+                    let messages = &mut self.out.board;
+                    if let Some(new) = self.coils.inductor(l, &e.args, self.boards, messages) {
+                        (e.args, e.series_ohms) = (new.args, new.ohms);
+                        if let Some(coil) = new.coil {
+                            let element = e.name.clone();
+                            self.used.push(Used { element, coil });
+                        }
+                    }
+                }
             }
             'b' => {
                 self.nodes(f, &mut e, &tok, 2, loc);
@@ -579,7 +649,6 @@ impl Flattener {
                         loc,
                         &name,
                         format!("{kind} {kw}"),
-                        ReportKind::Unsupported,
                         if kw == "laplace" {
                             "laplace needs four nets: <out+> <out-> <in+> <in-> laplace=<expr>"
                         } else {
@@ -601,7 +670,6 @@ impl Flattener {
                         loc,
                         &name,
                         format!("{kind} poly"),
-                        ReportKind::Unsupported,
                         "form not supported".to_owned(),
                     );
                 } else if let Some(d) = tok.get(3) {
@@ -622,7 +690,7 @@ impl Flattener {
                 let mut mi = 0;
                 for k in 4..=5 {
                     if let Some(t) = tok.get(k) {
-                        if self.model_visible(f, t) {
+                        if self.model_scope(f, t).is_some() {
                             mi = k;
                             break;
                         }
@@ -636,7 +704,6 @@ impl Flattener {
                         loc,
                         &name,
                         "model".to_owned(),
-                        ReportKind::Unsupported,
                         "no defined model found at position 4 or 5".to_owned(),
                     );
                     self.store_args(f, &mut e, &tok, guess, loc);
@@ -670,23 +737,17 @@ impl Flattener {
                     loc,
                     &name,
                     "W".to_owned(),
-                    ReportKind::Unsupported,
                     "current-controlled switch is not supported".to_owned(),
                 );
             }
             'k' => {
-                for t in tok.iter().skip(1).take(2) {
+                // `K<name> <inductor>... <k>` (LoHuWiKa#331): every word but the last names an
+                // inductor; the importer checks count and value.
+                let last = tok.len().max(2) - 1;
+                for t in &tok[1..last] {
                     e.refs.push(device_name(f, t));
                 }
-                self.store_args(f, &mut e, &tok, 3, loc);
-                let name = e.name.clone();
-                self.note(
-                    loc,
-                    &name,
-                    "K".to_owned(),
-                    ReportKind::Unsupported,
-                    "coupled inductors are not supported".to_owned(),
-                );
+                self.store_args(f, &mut e, &tok, last, loc);
             }
             _ => {
                 // J 3, T 4, O 4, U 3, Z 3 nodes; others unknown.
@@ -707,7 +768,6 @@ impl Flattener {
                     loc,
                     &name,
                     kind.to_ascii_uppercase().to_string(),
-                    ReportKind::Unsupported,
                     "element type not supported".to_owned(),
                 );
             }
@@ -729,7 +789,6 @@ impl Flattener {
                 &l.loc,
                 iname,
                 "X".to_owned(),
-                ReportKind::Unsupported,
                 format!("unreadable part instance: {}", l.text),
             );
             return;
@@ -739,7 +798,6 @@ impl Flattener {
                 &l.loc,
                 iname,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate instance name after flattening".to_owned(),
             );
         }
@@ -753,10 +811,12 @@ impl Flattener {
                 text,
             })
             .collect();
+        let nodes = w[1..w.len() - 1].iter().enumerate();
+        let nodes = nodes.map(|(k, n)| self.pad_node(f, iname, k, n)).collect();
         self.out.parts.push(PartCard {
             name: iname.to_owned(),
             part: w[w.len() - 1].to_owned(),
-            nodes: w[1..w.len() - 1].iter().map(|n| node_name(f, n)).collect(),
+            nodes,
             pins: w[1..w.len() - 1].iter().map(|n| pin_of(f, n)).collect(),
             params,
             features,
@@ -782,7 +842,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "X".to_owned(),
-                ReportKind::Unsupported,
                 "subcircuit name missing".to_owned(),
             );
             return;
@@ -802,7 +861,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 "subcircuit not defined".to_owned(),
             );
             return;
@@ -815,7 +873,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 format!("connection count {nconn} instead of {}", def.ports.len()),
             );
             return;
@@ -825,7 +882,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 format!("subcircuit {sub}"),
-                ReportKind::Unsupported,
                 "nesting depth exceeded".to_owned(),
             );
             return;
@@ -835,14 +891,14 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "name".to_owned(),
-                ReportKind::Unsupported,
                 "duplicate instance name after flattening".to_owned(),
             );
         }
         self.out.pins.add_instance(&iname);
         let mut ports = BTreeMap::new();
         for (k, p) in def.ports.iter().enumerate() {
-            let (net, outer) = (node_name(f, w[k + 1]), pin_of(f, w[k + 1]));
+            let outer = pin_of(f, w[k + 1]);
+            let net = self.pad_node(f, &iname, k, w[k + 1]);
             let pin = self.out.pins.add(&iname, p, &net, outer);
             ports.insert(p.clone(), (net, pin));
         }
@@ -864,7 +920,6 @@ impl Flattener {
                 &l.loc,
                 &iname,
                 "instance parameters".to_owned(),
-                ReportKind::Unsupported,
                 format!("unreadable parameter list: {tail}"),
             );
         }
@@ -887,7 +942,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     format!("parameter {key}"),
-                    ReportKind::Unsupported,
                     e.message().to_owned(),
                 ),
             }
@@ -902,7 +956,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     "instance multiplier m".to_owned(),
-                    ReportKind::Unsupported,
                     format!("m is not declared as a parameter of {sub}"),
                 );
             } else {
@@ -910,7 +963,6 @@ impl Flattener {
                     &l.loc,
                     &iname,
                     format!("parameter {key}"),
-                    ReportKind::Unsupported,
                     format!("not declared in .subckt {sub}"),
                 );
             }
@@ -931,7 +983,6 @@ impl Flattener {
                     &l.loc,
                     &f.path,
                     format!("directive {first} in .subckt"),
-                    ReportKind::Unsupported,
                     "directives inside subcircuits are not evaluated".to_owned(),
                 );
             }
@@ -977,10 +1028,63 @@ impl Flattener {
         });
     }
 
+    /// The voltages of an `.ic` line also for the other pads of their nets (LoHuWiKa#360).
+    fn spread(&self, tokens: &mut Vec<String>) {
+        let mut more = Vec::new();
+        for k in 1..tokens.len().saturating_sub(5) {
+            let [v, open, net, close, eq, value] = &tokens[k..k + 6] else {
+                continue;
+            };
+            if v == "v" && open == "(" && close == ")" && eq == "=" {
+                for other in self.coils.others(net) {
+                    more.extend([v, open, other, close, eq, value].map(String::clone));
+                }
+            }
+        }
+        tokens.extend(more);
+    }
+
+    /// The coupling of the coils of the board as `K` elements (LoHuWiKa#362).
+    fn couplings(&mut self) {
+        let all = self.coils.couplings(&self.used, &mut self.out.board);
+        for (k, c) in all.into_iter().enumerate() {
+            // `#`: no name of a netlist.
+            let name = format!("k#{}", k + 1);
+            self.out.elements.push(FlatElement {
+                refs: c.inductors.to_vec(),
+                ..of_board('k', name, c.factor, c.loc)
+            });
+        }
+    }
+
+    /// The traces of the board as inductors with their resistance (LoHuWiKa#360) and their
+    /// capacitors (LoHuWiKa#361).
+    fn traces(&mut self) {
+        for t in std::mem::take(&mut self.coils.traces) {
+            self.out.elements.push(FlatElement {
+                nodes: t.nodes.to_vec(),
+                pins: vec![None; 2],
+                series_ohms: t.ohms.as_deref().and_then(parse_spice_number),
+                trace: true,
+                ..of_board(t.kind, t.name, t.value, t.loc)
+            });
+        }
+    }
+
     /// Store a top-level directive (braces evaluated with the global parameters).
     fn directive(&mut self, l: &Line, top: &Rc<Frame>) {
         if first_word(&l.text) == ".stim" {
             return self.stimulus(l, top);
+        }
+        if first_word(&l.text) == ".board" {
+            // A file name has no `{...}`.
+            self.out.directives.push(Directive {
+                name: ".board".to_owned(),
+                tokens: vec![".board".to_owned()],
+                text: l.text.clone(),
+                loc: l.loc.clone(),
+            });
+            return;
         }
         let mut tokens = tokenize_line(&l.text);
         let name = tokens.first().cloned().unwrap_or_default();
@@ -993,12 +1097,14 @@ impl Flattener {
             };
             *t = v;
         }
+        if name == ".ic" {
+            self.spread(&mut tokens);
+        }
         if !directive_known(&name) {
             self.note(
                 &l.loc,
                 &name,
                 format!("directive {name}"),
-                ReportKind::Unsupported,
                 "directive not supported".to_owned(),
             );
         }
@@ -1021,7 +1127,7 @@ impl Flattener {
 /// assert_eq!(net.elements[0].args, vec!["2000"]);
 /// ```
 pub fn flatten(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
-    flatten_deck(deck, opt, false, &[])
+    flatten_at(deck, opt, false, &[], None)
 }
 
 /// [`flatten`] for a run with part libraries (LoHuWiKa#010): an `X` card whose last word is
@@ -1035,7 +1141,7 @@ pub fn flatten(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
 /// assert_eq!(net.parts[0].params[0].value, Ok(2000.0));
 /// ```
 pub fn flatten_with_parts(deck: &Deck, opt: &FlattenOptions) -> FlatNetlist {
-    flatten_deck(deck, opt, true, &[])
+    flatten_at(deck, opt, true, &[], None)
 }
 
 /// [`flatten`] or [`flatten_with_parts`] (`parts`) for one run of a `.step` (LoHuWiKa#062):
@@ -1055,23 +1161,52 @@ pub fn flatten_stepped(
     parts: bool,
     values: &[(String, f64)],
 ) -> FlatNetlist {
-    flatten_deck(deck, opt, parts, values)
+    flatten_at(deck, opt, parts, values, None)
 }
 
-fn flatten_deck(
+/// [`flatten_stepped`] at the circuit temperature `celsius` in degC, which wins over `.temp`
+/// (LoHuWiKa#218); `None`: `.temp`, or 27.
+///
+/// ```
+/// use lohuwika_spice::netlist::{flatten_at, read_spice_text, FlattenOptions, ReadOptions};
+/// let deck = read_spice_text("t\nR1 a 0 {temper}\n.temp 50\n", ".", "x", &ReadOptions::default());
+/// let r = |celsius| flatten_at(&deck, &FlattenOptions::default(), false, &[], celsius).elements[0].args[0].clone();
+/// assert_eq!((r(None), r(Some(85.0))), ("50".to_owned(), "85".to_owned()));
+/// ```
+pub fn flatten_at(
     deck: &Deck,
     opt: &FlattenOptions,
     parts: bool,
     overrides: &[(String, f64)],
+    celsius: Option<f64>,
 ) -> FlatNetlist {
+    flattened(deck, opt, parts, overrides, celsius).out
+}
+
+/// What the lines of `deck` outside of subcircuits connect to which net, in their order.
+pub(crate) fn connections(deck: &Deck) -> Vec<(String, NetPin)> {
+    // Names of parts are no error here: `X` lines count without their library.
+    flattened(deck, &FlattenOptions::default(), true, &[], None).connections
+}
+
+fn flattened(
+    deck: &Deck,
+    opt: &FlattenOptions,
+    parts: bool,
+    overrides: &[(String, f64)],
+    celsius: Option<f64>,
+) -> Flattener {
     let mut out = FlatNetlist {
         title: deck.title.clone(),
         files: deck.files.clone(),
         control: deck.control.clone(),
         report: deck.report.clone(),
+        board: deck.coils.messages.clone(),
         ..FlatNetlist::default()
     };
     let defs = Rc::new(collect_definitions(deck, &mut out.report));
+    // Also a malformed line, which is no entry of `deck.boards`.
+    let board = deck.lines.iter().find(|l| first_word(&l.text) == ".board");
     let mut fl = Flattener {
         opt: *opt,
         out,
@@ -1083,23 +1218,40 @@ fn flatten_deck(
         names: BTreeSet::new(),
         reported_models: BTreeSet::new(),
         parts,
+        coils: deck.coils.clone(),
+        used: Vec::new(),
+        boards: board.is_some(),
+        connections: Vec::new(),
     };
+    if let (Some(board), false) = (board, deck.coils.resolved) {
+        let text = "E1488: .board: this command does not read boards";
+        fl.out.board.errors.push(Diagnostic::new(&board.loc, text));
+    }
     let top_scope = &defs.scopes[0];
-    if overrides.is_empty() {
-        fl.eval_params(&top_scope.params, &top_scope.param_locs, 0, "");
-    } else {
-        let stepped = |name: &str| overrides.iter().any(|(n, _)| n == name);
-        let (params, locs): (Vec<_>, Vec<_>) = top_scope
-            .params
+    let reported = fl.out.report.len();
+    fl.out.temperature = celsius;
+    fl.global_params(top_scope, overrides);
+    if celsius.is_none() {
+        let line = top_scope
+            .directives
             .iter()
-            .zip(&top_scope.param_locs)
-            .filter(|(p, _)| !stepped(&p.0))
-            .map(|(p, l)| (p.clone(), l.clone()))
-            .unzip();
-        for (name, value) in overrides {
-            fl.params[0].values.insert(name.clone(), *value);
+            .find(|l| first_word(&l.text) == ".temp");
+        let given = line.and_then(|l| Some((l, fl.temperature_of(l)?)));
+        if let Some((l, celsius)) = given {
+            fl.out.temperature = Some(celsius);
+            // The parameters may depend on `temper`.
+            fl.out.report.truncate(reported);
+            fl.params[0].values.clear();
+            fl.global_params(top_scope, overrides);
+            if fl.temperature_of(l) != Some(celsius) {
+                fl.note(
+                    &l.loc,
+                    ".temp",
+                    "directive .temp".to_owned(),
+                    "the value depends on the temperature itself".to_owned(),
+                );
+            }
         }
-        fl.eval_params(&params, &locs, 0, "");
     }
     fl.out.global_params = fl.params[0].values.clone();
     let top = Rc::new(Frame {
@@ -1111,10 +1263,12 @@ fn flatten_deck(
         depth: 0,
     });
     fl.expand(&top);
+    fl.traces();
+    fl.couplings();
     for l in &top_scope.directives {
         fl.directive(l, &top);
     }
-    fl.out
+    fl
 }
 
 /// Read and flatten a file in one call.

@@ -130,9 +130,10 @@ fn basic() {
     c.expect(n.find("rlib").is_some(), ".lib section typ included");
     c.expect(n.find("rworst").is_none(), ".lib section worst excluded");
     c.expect(n.find("r_after_end").is_none(), "line after .end ignored");
+    // Test-Change TC-331-4: K is supported since LoHuWiKa#331, so it is no longer reported.
     c.expect(
-        has_report(&n, ReportKind::Unsupported, "K", "k1"),
-        "K reported",
+        !n.report.iter().any(|r| r.element == "k1"),
+        "K not reported",
     );
     c.expect(
         has_report(&n, ReportKind::Unsupported, "J", "j1"),
@@ -146,9 +147,10 @@ fn basic() {
         has_report(&n, ReportKind::Unsupported, "instance multiplier m", "xd"),
         "instance multiplier m",
     );
+    // TC-331-4: 3 instead of 4, the K entry is gone; J, xc and xd stay.
     c.expect(
-        n.missing().len() == 4,
-        format!("exactly 4 unsupported entries, got {}", n.missing().len()),
+        n.missing().len() == 3,
+        format!("exactly 3 unsupported entries, got {}", n.missing().len()),
     );
     c.expect(
         n.directives.len() == 2

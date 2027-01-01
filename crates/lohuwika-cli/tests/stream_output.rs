@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Output files of `lohuwika run` and `lohuwika convert`; `--threads` never changes them.
 
-mod support;
+use crate::support;
 
 use std::fs;
 

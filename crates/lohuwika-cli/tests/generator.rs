@@ -4,17 +4,23 @@
 //! `generic_motor_dc`, `generic_motor_bldc_3ph` and `generic_motor_hub_bldc`.
 //! Reference values: `data/generator/reference.py`, which does not use the simulator.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+// The rules of the DC motor are next to its tests.
+use crate::motors::dc_motor_rules;
+use crate::part_file;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use balance::{
+    broken, detected, energy, inner, into, kcl, largest, power_in, probes, square, Checked, Flow,
+    OPEN,
+};
 use part_file::{
     close, finite, integral, reference, refused, run, signal as col, signal_last as last, table,
-    value, PartFile,
+    value, Case, PartFile,
 };
 use support::{cli, unique_temp_dir, Scratch, Table, ROOT};
 
@@ -248,7 +254,73 @@ fn dc_generator_backwards_and_as_a_motor() {
     all(&t, "mode", |m| m == 0.0);
 }
 
+/// Rows with more than `limit` N m at the shaft.
+fn torque_peaks(t: &Table, limit: f64) -> usize {
+    let torque = col(t, "torque_shaft");
+    torque.iter().filter(|x| x.abs() > limit).count()
+}
+
+/// LoHuWiKa#386 C1: a speed that is there at time 0 with `uic` needs a large torque in one step
+/// only. After it the torque is the friction less the torque of the winding.
+#[test]
+fn t386_c1_given_speed_at_the_start() {
+    for method in ["", ".options method=gear\n"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed constant 100\n{method}.tran 1m 20m uic"
+        ));
+        assert_eq!(torque_peaks(&t, 0.06), 1, "{method}");
+        assert!(col(&t, "torque_shaft")[1].abs() > 1e3, "{method}");
+        let (torque, winding) = (col(&t, "torque_shaft"), col(&t, "torque_el"));
+        for k in 2..torque.len() {
+            let want = 1e-6 * 100.0 - winding[k];
+            assert!((torque[k] - want).abs() <= 1e-6, "{} {want}", torque[k]);
+        }
+        close(last(&t, "torque_shaft"), -0.0549, 0.01);
+        close(last(&t, "p_shaft"), -5.49, 0.01);
+    }
+}
+
+/// LoHuWiKa#386 C3: the torque of a speed ramp has the share J * d(speed)/dt.
+#[test]
+fn t386_c3_ramp_of_the_given_speed() {
+    let inertia = 1e-3;
+    let t = table(&format!(
+        "R1 a 0 1meg\nX1 a 0 generic_motor_dc +speed_input inertia={inertia}\n\
+         .stim X1 shaft_speed ramp 0 100 0 20m\n.tran 1m 20m uic"
+    ));
+    let rows = col(&t, "torque_shaft").iter().zip(col(&t, "speed"));
+    let friction = 1e-6;
+    for (torque, speed) in rows.skip(1) {
+        // 5000 rad/s^2; the winding has no current worth mentioning.
+        close(*torque, inertia * 5000.0 + friction * speed, 1e-3);
+    }
+}
+
+/// A jump during the run: one step with the large torque, no ringing after it.
+#[test]
+fn t386_jump_of_the_given_speed_during_the_run() {
+    for start in ["", "uic"] {
+        let t = table(&format!(
+            "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input\n\
+             .stim X1 shaft_speed steps 0:0 5m:100 10m:-50\n.tran 1m 20m {start}"
+        ));
+        assert_eq!(torque_peaks(&t, 0.1), 2, "{start}");
+    }
+}
+
 // Three-phase machine
+
+/// LoHuWiKa#386: the same source of the speed as in the DC motor. 5 N m are far above the
+/// torque of the loaded machine.
+#[test]
+fn t386_three_phase_machine_at_a_given_speed_from_the_start() {
+    let t = table(
+        "Ru u 0 5\nRv v 0 5\nRw w 0 5\nX1 u v w generic_motor_bldc_3ph +speed_input\n\
+         .stim X1 shaft_speed constant 100\n.tran 10u 2m uic",
+    );
+    assert_eq!(torque_peaks(&t, 5.0), 1);
+}
 
 #[test]
 fn gen017_c08_sine_back_emf() {
@@ -702,49 +774,172 @@ fn enum_in_an_expression() {
     close(half("emf_shape=trapezoid"), 20.0, 0.005);
 }
 
+/// The rules of the runs at the limits find a wrong part.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let body = loaded_bldc("inertia=1e-5", ".stim X1 shaft_torque constant 0.1");
+    let c = PartFile::read(BLDC_FILE).case(&body);
+    bldc_rules(&c, &table(&body)).expect("the shipped part");
+    let old = "expr = \"k_e * (shape_u * i_u";
+    let t = broken(
+        BLDC_FILE,
+        old,
+        "expr = \"0.98 * k_e * (shape_u * i_u",
+        &body,
+    );
+    detected(bldc_rules(&c, &t), "energy of the machine");
+    let lines = format!(
+        ".stim X1 throttle constant 0.6\n{}\n.tran 0.1 2",
+        probes(&["bus_p", "bus_n"])
+    );
+    let body = hub_at("V1 b 0 36", "v_init_kmh=5", &lines);
+    let c = PartFile::read(HUB_FILE).case(&body);
+    hub_rules(&c, &table(&body)).expect("the shipped part");
+    let old = "expr = \"p_motor > 0 ? p_motor / eta_conv";
+    let t = broken(
+        HUB_FILE,
+        old,
+        "expr = \"p_motor > 0 ? p_motor / (1.01 * eta_conv)",
+        &body,
+    );
+    detected(hub_rules(&c, &t), "energy of the vehicle");
+}
+
+fn loaded_bldc(set: &str, stim: &str) -> String {
+    let probes = probes(&["u", "v", "w"]);
+    format!(
+        "Ru u 0 5\nRv v 0 5\nRw w 0 5\nX1 u v w generic_motor_bldc_3ph {set}\n{stim}\n{probes}\n\
+         .tran 10u 2m"
+    )
+}
+
+/// The energy into the terminals and the shaft is the heat of windings, cores and friction, the
+/// work on the load, and the energy of the windings and of the rotor. The star point is tied to
+/// ground with 10 GOhm.
+fn bldc_rules(c: &Case, t: &Table) -> Checked {
+    let star = largest(inner(t, "star"));
+    kcl(t, &["u", "v", "w"], 1e-6, OPEN + star / 9e9)?;
+    let electric = power_in(t, &[("u", "u"), ("v", "v"), ("w", "w")]);
+    let (w, load, shaft) = (
+        col(t, "speed"),
+        col(t, "load_torque"),
+        col(t, "torque_shaft"),
+    );
+    let sum = |k: usize, f: &dyn Fn(&str, usize) -> f64| {
+        ["u", "v", "w"].iter().map(|p| f(p, k)).sum::<f64>()
+    };
+    let coil = |p: &str, k: usize| square(t.col(&format!("i(x1.l{p})"))[k]);
+    let heat = |p: &str, k: usize| {
+        let core = inner(t, &format!("{p}1"))[k] - inner(t, &format!("{p}2"))[k];
+        c.value("r_phase") * square(into(t, p)[k]) + square(core) / c.value("r_core")
+    };
+    let flow = Flow {
+        taken: &|k| electric[k] + shaft[k] * w[k],
+        given: &|k| {
+            sum(k, &heat) + (c.value("friction") * w[k] + c.value("t_load") + load[k]) * w[k]
+        },
+        stored: &|k| 0.5 * (c.value("l_phase") * sum(k, &coil) + c.value("inertia") * square(w[k])),
+    };
+    energy("energy of the machine", t, &flow, 1e-3, 1e-12)
+}
+
+/// The energy from the bus is the heat of converter, winding and capacitor, the work against
+/// rolling, air, brake and slope, and the energy of capacitor, winding and vehicle.
+#[allow(clippy::disallowed_methods)] // std maths only for independent reference values
+fn hub_rules(c: &Case, t: &Table) -> Checked {
+    // The solver leaves up to 30 uA open at the bus of 36 V.
+    kcl(t, &["bus_p", "bus_n"], 1e-4, 5e-5)?;
+    let (electric, bus) = (power_in(t, &[("bus_p", "b")]), t.col("v(b)"));
+    let (i, wanted, speed) = (col(t, "i_motor"), col(t, "i_ref"), col(t, "speed_ms"));
+    let (brake, grade, cap) = (col(t, "p_brake_mech"), col(t, "grade"), inner(t, "cap"));
+    let on = col(t, "bus_on");
+    let weight = c.value("vehicle_mass") * 9.80665;
+    let emf = |k: usize| c.value("k_e") * 2.0 * speed[k] / c.value("wheel_diameter");
+    let converter = |k: usize| {
+        let motor = (emf(k) + c.value("r_motor") * wanted[k]) * i[k];
+        let eta = c.value("eta_conv");
+        let rest = if on[k] > 0.5 {
+            motor
+                * if motor > 0.0 {
+                    1.0 / eta - 1.0
+                } else {
+                    eta - 1.0
+                }
+        } else {
+            -motor
+        };
+        rest + on[k] * c.value("i_quiescent") * bus[k]
+    };
+    let flow = Flow {
+        taken: &|k| electric[k],
+        given: &|k| {
+            let slope = grade[k] / 100.0;
+            let long = (1.0 + square(slope)).sqrt();
+            let air = 0.5 * c.value("air_density") * c.value("cd_a") * speed[k].abs().powi(3);
+            converter(k)
+                + square(bus[k] - cap[k]) / c.value("r_bus_esr")
+                + square(bus[k]) * 1e-9
+                + c.value("r_motor") * square(i[k])
+                + weight * (c.value("c_rr") * speed[k].abs() + slope * speed[k]) / long
+                + air
+                + brake[k]
+        },
+        stored: &|k| {
+            0.5 * (c.value("c_bus") * square(cap[k])
+                + c.value("l_motor") * square(i[k])
+                + c.value("vehicle_mass") * square(speed[k]))
+        },
+    };
+    energy("energy of the vehicle", t, &flow, 1e-3, 1e-6)
+}
+
 mod speed_medium {
     use super::*;
 
     /// Every parameter has both limits, so has every drive, and the part runs at each of them.
-    fn at_limits(file: &str, body: impl Fn(&str, &str) -> String) {
-        let part = PartFile::read(file);
+    fn at_limits(
+        file: &str,
+        body: impl Fn(&str, &str) -> String,
+        rules: impl Fn(&Case, &Table) -> Checked,
+    ) {
+        // The hub runs from a battery.
+        let part = PartFile::read(file).and("sources/generic_battery_li_nmc.toml");
         for q in part.parameters().iter().chain(&part.drives()) {
             let text = q.name == "emf_shape";
             assert!(text || (q.min.is_some() && q.max.is_some()), "{}", q.name);
         }
-        assert!(part.at_every_limit(body) > 10);
+        assert!(part.checked_at_every_limit(body, rules) > 10);
     }
 
     #[test]
     fn dc_at_every_limit() {
-        at_limits("loads/generic_motor_dc.toml", |set, stim| {
-            format!("R1 a 0 4\nX1 a 0 generic_motor_dc {set}\n{stim}\n.tran 1m 20m uic")
-        });
-        at_limits("loads/generic_motor_dc.toml", |set, stim| {
-            format!(
-                "V1 a 0 12\nX1 a 0 generic_motor_dc +speed_input {set}\n{stim}\n.tran 1m 20m uic"
-            )
-        });
+        for (circuit, input) in [("R1 a 0 4", ""), ("V1 a 0 12", "+speed_input")] {
+            let body = |set: &str, stim: &str| {
+                let probes = probes(&["a", "b"]);
+                format!(
+                    "{circuit}\nX1 a 0 generic_motor_dc {input} {set}\n{stim}\n{probes}\n.tran 1m 20m uic"
+                )
+            };
+            at_limits("loads/generic_motor_dc.toml", body, dc_motor_rules);
+        }
     }
 
     #[test]
     fn bldc_at_every_limit() {
-        at_limits(BLDC_FILE, |set, stim| {
+        let body = |set: &str, stim: &str| {
             let stim = if stim.is_empty() {
                 ".stim X1 shaft_torque constant 0.1"
             } else {
                 stim
             };
-            format!(
-                "Ru u 0 5\nRv v 0 5\nRw w 0 5\nX1 u v w generic_motor_bldc_3ph {set}\n{stim}\n\
-                 .tran 10u 2m"
-            )
-        });
+            loaded_bldc(set, stim)
+        };
+        at_limits(BLDC_FILE, body, bldc_rules);
     }
 
     #[test]
     fn hub_at_every_limit() {
-        at_limits(HUB_FILE, |set, stim| {
+        let body = |set: &str, stim: &str| {
             let levers = if stim.is_empty() {
                 ".stim X1 throttle steps 0:0.6 2:0\n.stim X1 brake steps 0:0 3:1"
             } else {
@@ -760,8 +955,9 @@ mod speed_medium {
             hub_at(
                 &bus,
                 &format!("{start}{set}"),
-                &format!("{levers}\n.tran 0.1 6"),
+                &format!("{levers}\n{}\n.tran 0.1 6", probes(&["bus_p", "bus_n"])),
             )
-        });
+        };
+        at_limits(HUB_FILE, body, hub_rules);
     }
 }

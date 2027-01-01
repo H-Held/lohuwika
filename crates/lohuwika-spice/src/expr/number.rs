@@ -40,31 +40,8 @@ fn lower_prefix(suf: &str, n: usize) -> String {
     suf.chars().take(n).collect::<String>().to_ascii_lowercase()
 }
 
-/// Scale factor of a SPICE suffix (letters after the mantissa); 1 when none.
-pub(crate) fn suffix_scale(suf: &str) -> f64 {
-    if suf.is_empty() {
-        return 1.0;
-    }
-    if lower_prefix(suf, 3) == "meg" {
-        return 1e6;
-    }
-    if lower_prefix(suf, 3) == "mil" {
-        return 25.4e-6;
-    }
-    match suf.as_bytes()[0].to_ascii_lowercase() {
-        b't' => 1e12,
-        b'g' => 1e9,
-        b'k' => 1e3,
-        b'm' => 1e-3,
-        b'u' => 1e-6,
-        b'n' => 1e-9,
-        b'p' => 1e-12,
-        b'f' => 1e-15,
-        _ => 1.0, // other letters are units (V, A, Ohm, F, H, s) and ignored
-    }
-}
-
-/// Decimal exponent of a SPICE suffix; `None` for `mil`, which has no decimal scale.
+/// Decimal exponent of a SPICE suffix (letters after the mantissa); `None` for `mil`, which has no
+/// decimal scale.
 fn suffix_exponent(suf: &str) -> Option<i32> {
     if suf.is_empty() {
         return Some(0);
@@ -84,7 +61,7 @@ fn suffix_exponent(suf: &str) -> Option<i32> {
         b'n' => -9,
         b'p' => -12,
         b'f' => -15,
-        _ => 0,
+        _ => 0, // other letters are units (V, A, Ohm, F, H, s) and ignored
     })
 }
 
@@ -107,7 +84,7 @@ pub(crate) fn scaled_value(mant: &str, suf: &str) -> Option<f64> {
 fn scaled_unchecked(mant: &str, suf: &str) -> f64 {
     let plain = || mant.parse::<f64>().unwrap_or(f64::NAN);
     let Some(ex) = suffix_exponent(suf) else {
-        return plain() * suffix_scale(suf);
+        return plain() * 25.4e-6; // mil
     };
     if ex == 0 {
         return plain();
@@ -115,8 +92,8 @@ fn scaled_unchecked(mant: &str, suf: &str) -> f64 {
     let (m, mut e) = match mant.find(['e', 'E']) {
         Some(p) => match mant[p + 1..].parse::<i32>() {
             Ok(x) => (&mant[..p], x),
-            // Exponent too large for i32: the value is out of range anyway.
-            Err(_) => return plain() * suffix_scale(suf),
+            // Exponent too large for i32: 0 or infinity with every suffix.
+            Err(_) => return plain(),
         },
         None => (mant, 0),
     };

@@ -2,6 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Curves of part files as functions (library/SPEC.md section 13, LoHuWiKa#011).
 
+use lohuwika_core::expr::TapeCurve;
 use lohuwika_libformat::part::def::{CurveDef, Extrapolation, Interpolation};
 
 /// Curve with everything its evaluation needs.
@@ -119,6 +120,12 @@ impl CurveTable {
             Interpolation::Linear => (y[j] - y[j - 1]) / (x[j] - x[j - 1]),
             Interpolation::Cubic => self.slopes[k],
         }
+    }
+}
+
+impl TapeCurve for CurveTable {
+    fn at(&self, x: f64) -> (f64, f64) {
+        Self::at(self, x)
     }
 }
 

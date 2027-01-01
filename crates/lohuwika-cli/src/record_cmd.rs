@@ -62,8 +62,8 @@ impl Record {
     }
 }
 
-/// The first given option of `given` that `run --record none` refuses (it writes a file or
-/// needs the rows): a plain usage error. `None`: no conflict. `-o` is checked before (E1074).
+/// The first given option of `given`, the options that cannot be used together with another one.
+/// `None`: no conflict. For `run --record none`, `-o` is checked before (E1074).
 pub(crate) fn conflict(given: &[(bool, &'static str)]) -> Option<&'static str> {
     given.iter().find(|(g, _)| *g).map(|(_, o)| *o)
 }
@@ -358,7 +358,7 @@ struct Sink<'a> {
     fresh: &'a dyn Fn(&'a Kept) -> Rows,
     /// Early size of the rows to keep, asked once.
     early: Option<Early<'a>>,
-    /// `--progress=json`.
+    /// `--progress=json`, or somebody who can end the run (LoHuWiKa#113).
     progress: Option<&'a mut dyn RowSink>,
 }
 
@@ -413,6 +413,10 @@ impl RowSink for Sink<'_> {
             p.step(step);
         }
     }
+
+    fn done(&self) -> bool {
+        self.progress.as_ref().is_some_and(|p| p.done())
+    }
 }
 
 /// Measurements of one run, only the chosen part of its rows kept.
@@ -455,14 +459,14 @@ pub(crate) enum Failed {
 /// Run `simulation` with every row going to the measurements and the ratings; `warning` gets the
 /// engine warnings (also of a failed run). `kept`: rows and columns to keep, `record`: of which
 /// runs, `expect`: gets their
-/// expected size early. `progress`: told about every step.
+/// expected size early. `progress`: told about every step, it may end the run.
 pub(crate) fn run(
     simulation: &Simulation,
     ratings: Ratings,
     kept: Option<&Kept>,
     record: Record,
     expect: Option<Expect<'_>>,
-    progress: Option<&mut Meter<'_>>,
+    progress: Option<&mut dyn RowSink>,
     warning: &mut String,
 ) -> Result<Measured, Failed> {
     let nodes = simulation.circuit.node_names().len();
@@ -546,7 +550,7 @@ pub(crate) fn simulate(
         None,
         Record::None,
         None,
-        progress.as_deref_mut(),
+        progress.as_deref_mut().map(|p| p as &mut dyn RowSink),
         &mut warning,
     );
     print_warnings(err, "", &warning);

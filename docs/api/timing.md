@@ -8,19 +8,25 @@ One JSON line on standard error after the run. The CSV does not change. Times in
 | `read_s` | netlist and include files, disk to memory |
 | `parse_s` | lexer, flattening, import into a circuit |
 | `plan_s` | turning the netlist into machine code |
-| `solve_s` | operating point and time loop |
+| `solve_s` | operating point and time loop; in a co-simulation without the two parts below |
+| `exchange_s` | co-simulation (LoHuWiKa#364): messages, input events and bookkeeping between the solver and the endpoints, else 0 |
+| `emulator_s` | co-simulation: waiting for the endpoints, else 0 |
 | `output_s` | formatting and writing the output |
 | `compute_s` | `parse_s + plan_s + solve_s`: netlist in memory to last value handed to the writer |
 | `total_s` | whole command in the process |
 | `peak_rss_bytes` | peak resident memory (Windows: peak working set), `null` if unknown |
 | `solver` | `machine code`, `table` (no machine code for this system), or the backend of the general solver |
 | `fallback` | why the general solver did the run, else `null` |
+| `interpreted` | why a formula ran in the interpreter of the compiled solver, else `null`, see [Formulas](#formulas) |
 | `unknowns`, `samples`, `accepted`, `rejected`, `newton_iterations` | counters of the run |
 | `threads` | cores the solver really used (LoHuWiKa#008), see [Cores of one run](#cores-of-one-run) |
 | `ram_budget` | `max-ram` (given by `--max-ram` or the project file) or `auto` (LoHuWiKa#194) |
 | `ram_budget_bytes` | RAM budget of the results at the end of the command, `null` if unknown ([transient.md](transient.md#ram-budget---max-ram)) |
 | `ram_free_bytes` | free RAM at the end of the command: smallest of machine, cgroup, job object; `null` if unknown |
 | `spilled_bytes` | bytes of packed rows the run put into the temporary file; `0`: all in RAM |
+
+A co-simulation that stops early has 0 in `solve_s`, `exchange_s` and `emulator_s`.
+Benchmark of long runs with this split: [scripts/bench/long](../../scripts/bench/long/README.md).
 
 ## Several runs
 
@@ -40,7 +46,8 @@ Values of `fallback` (LoHuWiKa#162, #163):
 
 | Value | Cause |
 |---|---|
-| `invalid settings`, `fixed step`, `integration method` | settings: zero step or tolerance, `--fixed-step`, `.options method=gear` |
+| `invalid settings` | settings: zero step or tolerance |
+| `fixed step`, `integration method` | fast mode with fixed steps or `method=gear`: only through the Rust API. Without fast mode both run on the compiled solver (LoHuWiKa#364) |
 | `pin drivers` | co-simulation pins |
 | `Newton iteration failed` | the compiled run gave up; the general solver runs the whole circuit again |
 | `driven source` | load drivers of co-simulation |
@@ -49,6 +56,25 @@ Values of `fallback` (LoHuWiKa#162, #163):
 | `structurally singular matrix` | no pivot order holds for all step sizes, e.g. a current source into a capacitor with series resistance |
 | `empty circuit`, `charge without junction`, `current probe without branch`, `program too large` | rare circuits |
 | `step doubling`, `solver option`, `step log`, `no extrapolated start` | only through the Rust API |
+
+## Formulas
+
+LoHuWiKa#192. The compiled solver runs the formulas of B sources and library parts in its own
+loops: formulas with the same code at once, value and derivatives with the operations of the
+interpreter in the same order. The CSV is bit for bit the one of the interpreter. Values of
+`interpreted`, the first formula left to the interpreter:
+
+| Value | Cause |
+|---|---|
+| `curve in a formula` | the formula reads a curve of a part file |
+| `formula with more than 8 controls` | more than 8 voltages, currents and `time`: no exact derivatives, differences |
+| `formula from a closure` | sources of the Rust API without a tape, transfer functions (`laplace`) |
+| `LOHUWIKA_FORMULAS=interpreter` | environment variable for tests and measurements: every formula in the interpreter |
+
+Only that formula runs in the interpreter; the run stays on the compiled solver. On the general
+solver `interpreted` is `null`. API: `Circuit::behavioural_current_tape` and
+`behavioural_voltage_tape` take a `lohuwika_core::expr::Tape`; the closure API
+(`behavioural_current_grad`, `behavioural_voltage`) stays and runs in the interpreter.
 
 ## Cores of one run
 

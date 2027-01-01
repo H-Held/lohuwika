@@ -7,7 +7,7 @@
 //! model of the per-byte discard rule, written from the draft text, and checks that
 //! the rule text, the numbers of example 11.5 and the change list agree with it.
 
-mod support;
+use crate::support;
 
 const DRAFT: &str = "docs/protocol/DRAFT.md";
 

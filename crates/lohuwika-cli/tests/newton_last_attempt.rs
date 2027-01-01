@@ -4,7 +4,7 @@
 //! solution in a short step as in a long one. The smallest step gets one more attempt with
 //! more Newton iterations before the run stops.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, SOLVERS};
 

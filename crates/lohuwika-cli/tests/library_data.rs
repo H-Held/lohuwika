@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#315: two libraries have the same part text but other data files.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 

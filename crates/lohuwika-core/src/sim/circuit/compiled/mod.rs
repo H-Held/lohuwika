@@ -14,17 +14,23 @@
 //! [`super::transient`] ([`Stop::Unsupported`]). Nothing is left out or simplified.
 //!
 //! Environment, for tests and measurements: `LOHUWIKA_CODE=table` runs the programs as
-//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2. Neither changes a bit.
+//! tables, `LOHUWIKA_SIMD=base` the device loops without AVX2,
+//! `LOHUWIKA_FORMULAS=interpreter` every formula through the interpreter ([`formula`]),
+//! `LOHUWIKA_STEP=loops` the loops around the programs without the machine code of
+//! [`code::whole`]. None changes a bit.
 
 mod code;
 mod devices;
+mod formula;
 mod lu;
 pub(super) mod reuse;
 mod run;
 mod split;
 mod team;
 
+use super::basis::Basis;
 use super::device::{Device, Kind, Term, GMIN};
+use super::leakage::{self, Group};
 use super::settings::{LedCurve, LteMethod, Method, Settings};
 use super::transient::Rows;
 use super::{Circuit, SimResult, Waveform};
@@ -32,7 +38,7 @@ use crate::error::Error;
 use crate::magnetics::InductorCurve;
 use code::{Program, Slot};
 use devices::Devices;
-use lu::{Level, Stamps, CONST, ITER, PREP, SAMPLES, STEP};
+use lu::{Level, Stamps, Terms, CONST, ITER, PREP, SAMPLES, STEP};
 use reuse::{Saved, Shape};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -69,6 +75,22 @@ struct Inductor<'a> {
     flux: Vec<(f64, usize)>,
     /// Saturating: the curve and the unknown of the current; `flux` is empty.
     curve: Option<(&'a InductorCurve, usize)>,
+    /// Common flux with another winding: index in [`Compiled::cores`] and turns.
+    core: Option<(usize, f64)>,
+}
+
+/// Common flux of two saturating windings (LoHuWiKa#328): the curve, and the unknown of each
+/// current with its turns.
+struct CommonFlux<'a> {
+    curve: &'a InductorCurve,
+    windings: [(usize, f64); 2],
+}
+
+impl CommonFlux<'_> {
+    fn amps(&self, x: &[f64]) -> f64 {
+        let [(one, _), (two, turns)] = self.windings;
+        x[one] + turns * x[two]
+    }
 }
 
 struct Switch {
@@ -173,10 +195,13 @@ struct Compiled<'a> {
     currents: usize,
     caps: Vec<Capacitor>,
     inductors: Vec<Inductor<'a>>,
+    cores: Vec<CommonFlux<'a>>,
     switches: Vec<Switch>,
     drivers: Vec<Driver>,
     sources: Vec<Source<'a>>,
     formulas: Vec<Formula<'a>>,
+    /// The formulas in loops, and those left to the interpreter.
+    loops: formula::Formulas,
     devices: Devices,
     charges: usize,
     /// 1 for unknowns of the local error estimate, else 0 (without ground).
@@ -189,6 +214,12 @@ struct Compiled<'a> {
     team: Option<team::Plan>,
     /// `row * n + column` of the matrix entries, ascending.
     positions: Vec<usize>,
+    /// Other unknowns for the nodes: the leakage of a net was lost (LoHuWiKa#325).
+    basis: Option<Basis>,
+    /// Nodes that only leakage can hold, each with the terms of its conductance.
+    weak: Vec<(Group, Terms)>,
+    /// Statements of the program per step, for [`code::whole`] only.
+    step_code: Option<Arc<[code::Stmt]>>,
 }
 
 fn random(state: &mut u64) -> f64 {
@@ -292,11 +323,13 @@ fn cores(
 
 /// Settings and circuit features only [`super::transient`] knows.
 fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
+    // The guard of the fast mode knows only the predictor of the trapezoid rule.
+    let guarded = cfg.fast.is_some();
     let valid = cfg.stop > 0.0 && cfg.max_step > 0.0 && cfg.abs_tol > 0.0 && cfg.rel_tol > 0.0;
     let checks = [
         (!valid, "invalid settings"),
-        (!cfg.adaptive, "fixed step"),
-        (cfg.method == Method::BDF2, "integration method"),
+        (!cfg.adaptive && guarded, "fixed step"),
+        (cfg.method == Method::BDF2 && guarded, "integration method"),
         (cfg.lte_method != LteMethod::Predictor, "step doubling"),
         (!cfg.predict_guess, "no extrapolated start"),
         (cfg.reuse_jacobian || cfg.lte_chgtol > 0.0, "solver option"),
@@ -312,9 +345,13 @@ fn unsupported(c: &Circuit, cfg: &Settings) -> Option<&'static str> {
     checks.iter().find(|c| c.0).map(|c| c.1)
 }
 
-/// Compile `c` for `cfg`.
+/// Compile `c` for `cfg`, with the unknowns of `basis` for the nodes.
 #[allow(clippy::too_many_lines)] // one match over all device kinds
-fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
+fn build<'a>(
+    c: &'a Circuit,
+    cfg: &'a Settings,
+    basis: Option<Basis>,
+) -> Result<Compiled<'a>, Stop> {
     let no = |why| Err(Stop::Unsupported(why));
     if let Some(why) = unsupported(c, cfg) {
         return no(why);
@@ -324,7 +361,7 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
     let mut br = vec![0_usize; c.devices.len()]; // unknown + 1
     let mut n = nodes;
     let (mut ne, mut nm, mut nsw, mut nc, mut na, mut nl) = (0, 0, 0, 0, 0, 0);
-    let mut ns = 0;
+    let mut ns = c.cores.len();
     for (p, d) in c.devices.iter().enumerate() {
         match d.kind() {
             Kind::L | Kind::V | Kind::Bv => {
@@ -369,7 +406,11 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
     let g_of = |k: usize| (at_g + k) as Slot;
     let j_of = |k: usize| (at_j + k) as Slot;
 
-    let mut st = Stamps::default();
+    let mut st = Stamps {
+        basis,
+        nodes,
+        ..Stamps::default()
+    };
     let mut devices = Devices::new(!env("LOHUWIKA_SIMD", "base"));
     let (mut caps, mut inductors, mut switches) = (vec![], vec![], vec![]);
     let mut drivers = vec![];
@@ -429,6 +470,10 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
                         slot,
                         flux: vec![],
                         curve: Some((curve, br[pi])),
+                        core: (c.cores.iter().enumerate()).find_map(|(k, core)| {
+                            let mut windings = core.windings().into_iter();
+                            windings.find(|w| w.0 == pi).map(|w| (k, w.1))
+                        }),
                     });
                     continue;
                 }
@@ -448,6 +493,7 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
                     slot,
                     flux,
                     curve: None,
+                    core: None,
                 });
             }
             Kind::V => {
@@ -629,6 +675,25 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
             }
         }
     }
+    let mut common = Vec::with_capacity(c.cores.len());
+    for core in &c.cores {
+        let windings = core.windings().map(|(l, turns)| (br[l], turns));
+        let k = devices.saturating.push_common(windings, &core.curve);
+        let (g, j) = (
+            g_of(ne + 2 * nm + nq + 2 * na + nl + k),
+            j_of(ne + nm + nq + na + nl + k),
+        );
+        for (row, turns) in windings {
+            st.rhs(row, j, turns);
+            for (column, t) in windings {
+                st.mat(row, column, g, -turns * t);
+            }
+        }
+        common.push(CommonFlux {
+            curve: &core.curve,
+            windings,
+        });
+    }
     for k in (1..=nodes).filter(|k| !c.meter_nodes.contains(k)) {
         st.mat(k, k, GOP, 1.0);
     }
@@ -642,6 +707,20 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         lte[j.a] = 1.0;
         lte[j.b] = 1.0;
     }
+    if st.basis.is_some() {
+        st.a.values_mut().for_each(|t| t.retain(|_, v| *v != 0.0));
+        st.a.retain(|_, t| !t.is_empty());
+    }
+    let weak = if st.basis.is_some() {
+        Vec::new()
+    } else {
+        (leakage::groups(c, cfg).into_iter())
+            .map(|g| {
+                let terms = st.sum_inside(&g);
+                (g, terms)
+            })
+            .collect()
+    };
     let mut probes = vec![];
     for (p, d) in c.devices.iter().enumerate() {
         if !d.probe.is_empty() {
@@ -690,7 +769,9 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         .iter()
         .filter_map(|&w| lu::order(&st, n, &sample, &newton, w))
         .collect();
-    let mut shared = cfg.plans.as_deref().map(|plans| {
+    // The plan with other unknowns is for this run only: the next one starts with the usual ones.
+    let plans = cfg.plans.as_deref().filter(|_| st.basis.is_none());
+    let mut shared = plans.map(|plans| {
         let places = [at_sw, at_c, at_s, at_g, at_j, at_x, n, cfg.threads];
         let mut sizes: Vec<u64> = places.iter().map(|&k| k as u64).collect();
         // `cores` decides from the length of the run.
@@ -702,8 +783,10 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
     let saved = shared
         .as_ref()
         .and_then(|(plans, shape)| plans.fitting(shape, &orders));
+    let mut step_code: Option<Arc<[code::Stmt]>> = None;
     let (programs, mut memory, team) = if let Some(saved) = saved {
         let memory = saved.memory(&memory, &st);
+        step_code.clone_from(&saved.step);
         (Arc::clone(&saved.programs), memory, None)
     } else {
         let share = shared.is_none();
@@ -725,16 +808,24 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
             return no("structurally singular matrix");
         };
         let native = !env("LOHUWIKA_CODE", "table");
-        let team = cores(
-            cfg,
-            &st,
-            n,
-            at_x + n,
-            &mut plan,
-            &devices,
-            native,
-            nonlinear,
-        );
+        // The unknowns of a basis are no node voltages: the team does not know them.
+        let team = if st.basis.is_some() {
+            None
+        } else {
+            cores(
+                cfg,
+                &st,
+                n,
+                at_x + n,
+                &mut plan,
+                &devices,
+                native,
+                nonlinear,
+            )
+        };
+        if native && !nonlinear {
+            step_code = Some(plan.code[STEP].as_slice().into());
+        }
         let size = plan.memory.len();
         let program = |k: usize| {
             Program::new(&plan.code[k], size, native).ok_or(Stop::Unsupported("program too large"))
@@ -754,6 +845,7 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
                     orders,
                     programs: Arc::clone(&programs),
                     memory: plan.memory.clone(),
+                    step: step_code.clone(),
                 }));
             }
         }
@@ -790,9 +882,11 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         currents: nj,
         caps,
         inductors,
+        cores: common,
         switches,
         drivers,
         sources,
+        loops: formula::Formulas::new(&formulas, env("LOHUWIKA_FORMULAS", "interpreter")),
         formulas,
         devices,
         charges: nq,
@@ -807,6 +901,9 @@ fn build<'a>(c: &'a Circuit, cfg: &'a Settings) -> Result<Compiled<'a>, Stop> {
         }),
         team,
         positions,
+        basis: st.basis,
+        weak,
+        step_code,
     })
 }
 
@@ -820,13 +917,14 @@ pub(super) fn run(
     rows: &mut Rows<'_>,
 ) -> Result<(SimResult, Duration), Stop> {
     let begin = Instant::now();
-    let compiled = build(c, cfg)?;
+    let compiled = build(c, cfg, None)?;
     let native = compiled.programs[ITER].is_native();
     let mut result = SimResult {
         nodes: c.names.clone(),
         currents: c.current_names(),
         backend: if native { "machine code" } else { "table" }.into(),
         threads: compiled.team.as_ref().map_or(1, |t| t.parts.len()),
+        interpreted: compiled.loops.reason,
         ..SimResult::default()
     };
     let plan = begin.elapsed();

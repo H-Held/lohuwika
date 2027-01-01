@@ -1,0 +1,17 @@
+* Linear circuit: 1 kHz square wave through a filter of eight RC and LC stages, 2 s
+V1 in 0 PULSE(0 5 0 1u 1u 0.5m 1m)
+R1 in a 100
+C1 a 0 100n
+L1 a b 1m
+C2 b 0 100n
+R2 b c 220
+C3 c 0 47n
+L2 c d 2.2m
+C4 d 0 47n
+R3 d e 470
+C5 e 0 22n
+R4 e out 1k
+C6 out 0 10n
+R5 out 0 10k
+.tran 10u 2
+.end

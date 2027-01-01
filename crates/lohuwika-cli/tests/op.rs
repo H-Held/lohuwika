@@ -3,7 +3,7 @@
 //! LoHuWiKa#061: `.op` and `--op-out` of `lohuwika run` (eval C1 to C3, C5 to C9). C4 and C10:
 //! `lohuwika-core/tests/operating_point.rs`.
 
-mod support;
+use crate::support;
 
 use std::fs;
 

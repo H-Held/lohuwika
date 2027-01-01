@@ -1463,56 +1463,6 @@ fn derivative_bounds(fine: &[Sample], cuts: &[f64], order: usize) -> Vec<f64> {
     bound
 }
 
-/// LoHuWiKa#081 R4: every golden circuit with `linexact = true`.
-///
-/// - Not eligible: the notice `linexact: circuit not eligible: ...` and the golden result as
-///   in `all_golden_cases_match_cpp_engine`.
-/// - Eligible: at every golden sample `|exact - golden| <= reltol |golden| + abstol + E(t)`,
-///   `E` the error bound of the golden run (docs/TESTING.md, "Exact solutions"), `h` its
-///   largest step:
-///   - trapezoid: `(1 + K) h^2 / 2 M2 + t h^2 / 12 M3`, `K` the corners up to `t` (one
-///     backward Euler step at the start and after each corner);
-///   - BDF2: `(1 + K) h^2 / 2 M2 + t 2 h^2 / 9 M3` (local error `2 / 9 h^3 x'''`);
-///   - backward Euler: `t h / 2 M2`;
-///   - plus `h |dx'|` for every corner up to `t`, `dx'` the jump of the derivative there: the
-///     step that ends at a corner of a source sees the value after it.
-///
-///   `M2`, `M3` bound the derivatives of the exact solution, from the exact run with a 16 times
-///   smaller step, only inside the golden steps (corners lie on their ends); the largest over
-///   all node voltages for a voltage, over all currents for a current.
-#[test]
-fn golden_cases_with_linexact() {
-    let mut failures = Vec::new();
-    let mut eligible = Vec::new();
-    for name in CASES {
-        let lin = with_mode(Mode::Linexact, || case(name)).unwrap();
-        if lin.backend != "linexact" {
-            if !lin.warning.starts_with("linexact: circuit not eligible: ") {
-                failures.push(format!("{name}: no notice, warning {:?}", lin.warning));
-            }
-            if let Some(msg) = compare_stats(name, &lin) {
-                failures.push(msg);
-            } else if let Err(msg) = compare_csv(name, &lin) {
-                failures.push(msg);
-            }
-            continue;
-        }
-        eligible.push(*name);
-        let golden = case(name).unwrap();
-        let fine = with_mode(Mode::Fine, || case(name)).unwrap();
-        let s = LAST.with(|l| l.borrow().clone()).unwrap();
-        if let Some(msg) = check_linexact(name, &golden, &lin, &fine, &s) {
-            failures.push(msg);
-        }
-    }
-    println!(
-        "linexact: {} eligible golden cases: {eligible:?}",
-        eligible.len()
-    );
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
-    assert!(!eligible.is_empty(), "no golden case is eligible");
-}
-
 /// The check of `golden_cases_with_linexact` for one eligible case; the first violation.
 fn check_linexact(
     name: &str,
@@ -1592,4 +1542,58 @@ fn check_linexact(
         }
     }
     None
+}
+
+mod speed_medium {
+    use super::*;
+
+    /// LoHuWiKa#081 R4: every golden circuit with `linexact = true`.
+    ///
+    /// - Not eligible: the notice `linexact: circuit not eligible: ...` and the golden result as
+    ///   in `all_golden_cases_match_cpp_engine`.
+    /// - Eligible: at every golden sample `|exact - golden| <= reltol |golden| + abstol + E(t)`,
+    ///   `E` the error bound of the golden run (docs/TESTING.md, "Exact solutions"), `h` its
+    ///   largest step:
+    ///   - trapezoid: `(1 + K) h^2 / 2 M2 + t h^2 / 12 M3`, `K` the corners up to `t` (one
+    ///     backward Euler step at the start and after each corner);
+    ///   - BDF2: `(1 + K) h^2 / 2 M2 + t 2 h^2 / 9 M3` (local error `2 / 9 h^3 x'''`);
+    ///   - backward Euler: `t h / 2 M2`;
+    ///   - plus `h |dx'|` for every corner up to `t`, `dx'` the jump of the derivative there: the
+    ///     step that ends at a corner of a source sees the value after it.
+    ///
+    ///   `M2`, `M3` bound the derivatives of the exact solution, from the exact run with a 16 times
+    ///   smaller step, only inside the golden steps (corners lie on their ends); the largest over
+    ///   all node voltages for a voltage, over all currents for a current.
+    #[test]
+    fn golden_cases_with_linexact() {
+        let mut failures = Vec::new();
+        let mut eligible = Vec::new();
+        for name in CASES {
+            let lin = with_mode(Mode::Linexact, || case(name)).unwrap();
+            if lin.backend != "linexact" {
+                if !lin.warning.starts_with("linexact: circuit not eligible: ") {
+                    failures.push(format!("{name}: no notice, warning {:?}", lin.warning));
+                }
+                if let Some(msg) = compare_stats(name, &lin) {
+                    failures.push(msg);
+                } else if let Err(msg) = compare_csv(name, &lin) {
+                    failures.push(msg);
+                }
+                continue;
+            }
+            eligible.push(*name);
+            let golden = case(name).unwrap();
+            let fine = with_mode(Mode::Fine, || case(name)).unwrap();
+            let s = LAST.with(|l| l.borrow().clone()).unwrap();
+            if let Some(msg) = check_linexact(name, &golden, &lin, &fine, &s) {
+                failures.push(msg);
+            }
+        }
+        println!(
+            "linexact: {} eligible golden cases: {eligible:?}",
+            eligible.len()
+        );
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
+        assert!(!eligible.is_empty(), "no golden case is eligible");
+    }
 }

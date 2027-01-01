@@ -3,7 +3,7 @@
 //! LoHuWiKa#222: diode breakdown knee `nbv`. Default `n` as in ngspice, ngspice 47 reference
 //! around `bv` (`data/diode_nbv/knee.ngspice.txt`, `gen_ngspice.sh`), library parts, E0545.
 
-mod support;
+use crate::support;
 
 use std::path::Path;
 
@@ -234,4 +234,35 @@ fn c7_broken_link_in_a_copy_is_found() {
     // Checked against the folder of the real file, so all other links still resolve.
     assert_eq!(broken_links(&text, &base), vec!["docs/no-such-nbv.md"]);
     assert!(!Path::new(&base).join("docs/no-such-nbv.md").exists());
+}
+
+/// LoHuWiKa#355: `n` alone, without `bv`: twice the forward voltage at the same current, and no
+/// breakdown whose knee `n` could move.
+#[test]
+fn n_without_bv_has_no_breakdown() {
+    let current = |model: &str, source: &str| {
+        let net = format!("t\n{source}\nD1 a 0 dx\n.model dx d({model})\n.op\n.end\n");
+        let r = run(&net, &[]);
+        assert_eq!((r.code, r.err.as_str()), (0, ""));
+        let value = |name: &str| {
+            let line = r.out.lines().find_map(|l| l.strip_prefix(name));
+            let line = line.unwrap_or_else(|| panic!("{}", r.out));
+            line.split(',').nth(1).expect("value").parse::<f64>()
+        };
+        value(if source.starts_with('I') {
+            "v(a)"
+        } else {
+            "i(v1)"
+        })
+        .expect("number")
+    };
+    // v = n Vt ln(1 + i / is).
+    let one = current("is=1e-14", "I1 0 a 1m");
+    let two = current("is=1e-14 n=2", "I1 0 a 1m");
+    assert!((two - 2.0 * one).abs() < 1e-6, "{two} {one}");
+    // At -100 V only leakage; with `bv` it breaks down there.
+    let leak = current("is=1e-14 n=2", "V1 0 a 100\nR1 a 0 1g");
+    assert!(leak.abs() < 1e-6, "{leak}");
+    let broken = current("is=1e-14 n=2 bv=5", "V1 0 b 10\nR1 b a 1k");
+    assert!((broken.abs() - 5e-3).abs() < 5e-4, "{broken}");
 }

@@ -16,14 +16,12 @@
 //! (seen: ±10 mV, 25 % of the first value, until the end of the rise); Gear (BDF2) damps it, so
 //! its error constant 2/9 replaces the 1/12 of the trapezoid.
 
-mod support;
-
+use crate::support::{cli, Scratch, Table};
 use lohuwika_layout::peec::prima::{self, Full};
 use lohuwika_layout::{board, config};
 use lohuwika_math::krylov::symmetric_eigen;
 use lohuwika_math::{cos, exp, powf, powi, sin};
 use serde_json::Value;
-use support::{cli, Scratch, Table};
 
 const BOARD: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),

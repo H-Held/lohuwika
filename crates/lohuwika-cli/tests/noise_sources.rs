@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! Noise sources of parts (LoHuWiKa#230). The numbers of the checks are those of the ticket.
 
-mod support;
+use crate::support;
 
 use std::fs;
 use std::path::{Path, PathBuf};

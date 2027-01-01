@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#072: `lohuwika import asc`. The schematics in `data/asc` are drawn for this test.
 
-mod support;
+use crate::support;
 
 use std::path::{Path, PathBuf};
 
@@ -740,4 +740,272 @@ fn t303_c2_unsupported_lines_next_to_ac() {
     let mut want = vec![".ac dec 10 1 1Meg".to_owned()];
     want.extend(lost.iter().map(|l| format!("* {l}")));
     assert_eq!(lines(&r.out)[3..], want);
+}
+
+/// LoHuWiKa#326 C1: `.noise` stays, without a warning, and runs.
+#[test]
+fn t326_c1_noise_runs() {
+    let mut s = Scratch::new();
+    let line = ".noise V(out) V1 dec 5 1 1k";
+    let file = s.write("rc.asc", &ac_sheet(&[line]));
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str(), r.err.as_str()), (0, "", ""));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!(rows[0], "freq_hz,onoise_v_per_rthz,inoise_v_per_rthz");
+    // 3 decades with 5 points.
+    assert_eq!(rows.len(), 1 + 16);
+    // sqrt(4 k T R) of 1 kOhm, far below the corner.
+    let first: Vec<f64> = rows[1].split(',').flat_map(str::parse).collect();
+    assert!((first[1] / 4.0714e-9 - 1.0).abs() < 1e-4, "{first:?}");
+}
+
+/// LoHuWiKa#326 C2: what `run` does not take next to `.noise` is a comment with the exact
+/// warning, and the netlist still runs. With a second analysis measurements stay, as in 303.
+#[test]
+fn t326_c2_unsupported_lines_next_to_noise() {
+    let mut s = Scratch::new();
+    let noise = ".noise V(out) V1 dec 5 1 1k";
+    let other = [
+        ".noise V(out) V1 list 1 10",
+        ".tf V(out) V1",
+        // TC-357-1: a list; one temperature stays now.
+        ".temp 0 50",
+        ".meas noise n integ V(onoise)",
+        ".meas tran m max V(out)",
+    ];
+    let mut text = vec![noise];
+    text.extend(other);
+    let out = s.write("rc.cir", "");
+    let r = import(&s.write("rc.asc", &ac_sheet(&text)), &["-o", &out]);
+    let lost = other.map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!((r.code, r.err), (0, warnings));
+    let mut want = vec![noise.to_owned()];
+    want.extend(lost.iter().map(|l| format!("* {l}")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], want);
+    assert_eq!(cli(&["run", &out]).code, 0);
+
+    let two = [noise, ".tran 1u 1m", ".meas tran m max V(out)"];
+    let r = import(&s.write("two.asc", &ac_sheet(&two)), &[]);
+    let not_yet = "warning: lohuwika run does not take the netlist yet: netlist:5: error: .noise: \
+                   not together with .tran in one netlist\n";
+    assert_eq!((r.code, r.err.as_str()), (0, not_yet));
+    assert_eq!(lines(&r.out)[3..], two);
+}
+
+/// LoHuWiKa#326: `.pz` stays and runs, without a `.meas` line. A wrong one is a comment.
+#[test]
+fn t326_pole_zero_runs() {
+    let mut s = Scratch::new();
+    let line = ".pz in 0 out 0 vol pz";
+    let lost = "not supported by lohuwika: .meas ac m max mag_db(V(out))";
+    let file = s.write(
+        "rc.asc",
+        &ac_sheet(&[line, ".meas ac m max mag_db(V(out))"]),
+    );
+    let out = s.write("rc.cir", "");
+    let r = import(&file, &["-o", &out]);
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    assert_eq!(lines(&netlist)[3..], [line, &format!("* {lost}")]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // One pole at the corner of 1 kHz.
+    let rows: Vec<&str> = run.out.lines().collect();
+    assert_eq!((rows.len(), rows[0]), (2, "kind,real_hz,imag_hz"));
+    let pole: Vec<&str> = rows[1].split(',').collect();
+    let hz: f64 = pole[1].parse().expect("number");
+    assert_eq!((pole[0], pole[2]), ("pole", "0"));
+    assert!((hz / -1e3 - 1.0).abs() < 1e-3, "{hz}");
+
+    let line = ".pz in 0 out 0 vol all";
+    let r = import(&s.write("wrong.asc", &ac_sheet(&[line, ".op"])), &[]);
+    let lost = format!("not supported by lohuwika: {line}");
+    assert_eq!((r.code, r.err), (0, format!("warning: {lost}\n")));
+    assert_eq!(lines(&r.out)[3..], [&format!("* {lost}"), ".op"]);
+}
+
+/// LoHuWiKa#357: `.temp` with one temperature stays and counts in the run. What `run` does not take
+/// is a comment, and the netlist runs at 27 degC.
+#[test]
+fn t357_temperature() {
+    let mut s = Scratch::new();
+    let mut netlist = |lines: &[&str]| {
+        let body = "SYMBOL current 0 80 R0\nSYMATTR InstName I1\nSYMATTR Value 1m\n\
+                    FLAG 0 80 0\nFLAG 0 160 a\nSYMBOL res 200 80 R0\nSYMATTR InstName R1\n\
+                    SYMATTR Value 1k tc1=4m\nFLAG 216 96 a\nFLAG 216 176 0\n";
+        let text = |(k, l): (usize, &&str)| format!("TEXT 0 {} Left 2 !{l}\n", 300 + 40 * k);
+        let body: String =
+            body.to_owned() + &lines.iter().enumerate().map(text).collect::<String>();
+        let out = s.write("t.cir", "");
+        let r = import(&s.write("t.asc", &sheet(&body)), &["-o", &out]);
+        assert_eq!((r.code, r.out.as_str()), (0, ""));
+        (r.err, std::fs::read_to_string(&out).expect("netlist"), out)
+    };
+    let (err, plain, file) = netlist(&[".op"]);
+    assert_eq!(err, "");
+    let at_27 = cli(&["run", &file]);
+    let at_85 = cli(&["run", "--temp", "85", &file]);
+    assert_eq!(
+        (at_27.code, at_85.code),
+        (0, 0),
+        "{}{}",
+        at_27.err,
+        at_85.err
+    );
+    assert_ne!(at_27.out, at_85.out);
+
+    for lines in [
+        &[".op", ".temp 85"][..],
+        &[".op", ".temp {T}", ".param T=85"],
+    ] {
+        let (err, text, file) = netlist(lines);
+        assert_eq!(err, "");
+        assert!(text.contains(&format!("\n{}\n", lines[1])), "{text}");
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_85.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    for line in [".temp", ".temp 0 25 85", ".temp hot"] {
+        let (err, text, file) = netlist(&[".op", line]);
+        assert_eq!(err, format!("warning: not supported by lohuwika: {line}\n"));
+        let want = plain.replace(
+            ".op\n",
+            &format!(".op\n* not supported by lohuwika: {line}\n"),
+        );
+        assert_eq!(text, want);
+        let r = cli(&["run", &file]);
+        assert_eq!(
+            (r.code, r.out.as_str()),
+            (0, at_27.out.as_str()),
+            "{}",
+            r.err
+        );
+    }
+    // Two lines stay, as in a netlist by hand.
+    let (err, _, file) = netlist(&[".op", ".temp 85", ".temp 27"]);
+    assert!(err.contains("E0511: .temp given twice"), "{err}");
+    let r = cli(&["run", &file]);
+    assert_eq!(r.code, 1);
+    assert!(
+        r.err.contains("error E0511: .temp given twice (line "),
+        "{}",
+        r.err
+    );
+}
+
+/// Import `ac_sheet` with `text`: lines behind the elements, standard error and the netlist file.
+fn sheet_with(s: &mut Scratch, text: &[&str]) -> (Vec<String>, String, String) {
+    let out = s.write("n.cir", "");
+    let r = import(&s.write("n.asc", &ac_sheet(text)), &["-o", &out]);
+    assert_eq!((r.code, r.out.as_str()), (0, ""), "{}", r.err);
+    let netlist = std::fs::read_to_string(&out).expect("netlist");
+    let all = lines(&netlist);
+    let rest = all[3..].iter().map(|l| (*l).to_owned()).collect();
+    (rest, r.err, out)
+}
+
+/// The value in `column` of the last row of a CSV.
+fn last(csv: &str, column: &str) -> f64 {
+    let head = csv.lines().next().expect("header");
+    let k = head.split(',').position(|c| c == column).expect(column);
+    let row = csv.lines().last().expect("row");
+    row.split(',')
+        .nth(k)
+        .expect("cell")
+        .parse()
+        .expect("number")
+}
+
+/// LoHuWiKa#369 C1: `.hb` stays, without a warning, and runs.
+#[test]
+fn t369_c1_harmonic_balance_runs() {
+    let mut s = Scratch::new();
+    let text = ["V2 b 0 SIN(0 1 1k)", "R2 b 0 1k", ".hb 1k 9"];
+    let (rest, err, out) = sheet_with(&mut s, &text);
+    assert_eq!(err, "");
+    assert_eq!(rest, text);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // Header, mean value and 9 harmonics.
+    assert_eq!(run.out.lines().count(), 11);
+    assert!(run.out.starts_with("harmonic,freq_hz,"), "{}", run.out);
+}
+
+/// LoHuWiKa#369 C2: `.meas` next to `.hb` is a comment with the exact warning, and the netlist runs.
+#[test]
+fn t369_c2_measurement_next_to_harmonic_balance() {
+    let mut s = Scratch::new();
+    let meas = ".meas tran m max V(out)";
+    let (rest, err, out) = sheet_with(&mut s, &[".hb 1k 9", meas]);
+    let lost = format!("not supported by lohuwika: {meas}");
+    assert_eq!(err, format!("warning: {lost}\n"));
+    assert_eq!(rest, [".hb 1k 9".to_owned(), format!("* {lost}")]);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+}
+
+/// LoHuWiKa#369 C3: `K` and `F` lines stay and count in the run.
+#[test]
+fn t369_c3_coupling_and_current_source() {
+    let mut s = Scratch::new();
+    let text = [
+        "V2 a 0 PULSE(0 1 0 1n 1n 1 2)",
+        "L1 a 0 10m",
+        "L2 b 0 10m",
+        "R2 b 0 1Meg",
+        "K1 L1 L2 0.99",
+        "V3 c 0 1",
+        "R3 c 0 1k",
+        "F1 0 d V3 -2",
+        "R4 d 0 4k7",
+        ".tran 1n 1u",
+    ];
+    let (rest, err, out) = sheet_with(&mut s, &text);
+    assert_eq!(err, "");
+    let mut want = text.map(str::to_owned);
+    want[8] = "R4 d 0 4.7k".to_owned();
+    assert_eq!(rest, want);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
+    // The secondary has k times the voltage of the primary.
+    let b = last(&run.out, "v(b)");
+    assert!((b / 0.99 - 1.0).abs() < 1e-3, "{b}");
+    // 1 mA flows through V3 from its second to its first node: twice of it through 4.7 kOhm.
+    let d = last(&run.out, "v(d)");
+    assert!((d / 9.4 - 1.0).abs() < 1e-6, "{d}");
+}
+
+/// LoHuWiKa#369 C4, C5: a coupling of 1 and a `.dc` list are comments with the exact warning.
+#[test]
+fn t369_c4_c5_what_run_refuses() {
+    let mut s = Scratch::new();
+    let text = [
+        "L1 in 0 10m",
+        "L2 b 0 10m",
+        "R2 b 0 1k",
+        "K1 L1 L2 1",
+        ".dc V1 list 1 2 3",
+        ".op",
+    ];
+    let (rest, err, out) = sheet_with(&mut s, &text);
+    let lost = [text[3], text[4]].map(|l| format!("not supported by lohuwika: {l}"));
+    let warnings: String = lost.iter().map(|l| format!("warning: {l}\n")).collect();
+    assert_eq!(err, warnings);
+    let mut want = text.map(str::to_owned);
+    want[3] = format!("* {}", lost[0]);
+    want[4] = format!("* {}", lost[1]);
+    assert_eq!(rest, want);
+    let run = cli(&["run", &out]);
+    assert_eq!(run.code, 0, "{}", run.err);
 }

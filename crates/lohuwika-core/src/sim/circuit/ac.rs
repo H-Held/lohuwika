@@ -28,7 +28,7 @@ use crate::magnetics::FerriteBead;
 use crate::sim::complex_lu::ComplexLu;
 
 /// A pivot below this part of the terms it is the sum of is only their rounding.
-const CANCELLED: f64 = 1e-15;
+pub(super) const CANCELLED: f64 = 1e-15;
 
 /// Time in s for expressions. Not 0: `time > 0 ? <law> : <start value>` must give the law, not
 /// the source that holds the start value for the operating point (LoHuWiKa#301).
@@ -204,7 +204,7 @@ impl Parts {
 }
 
 /// Derivatives of the drain current by the voltages of drain, gate and source.
-fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
+pub(super) fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
     // Of the N-channel law; the P-channel law is its mirror, with the same slopes.
     let (v, threshold) = if d.kind() == Kind::Nmos {
         (v, d.p)
@@ -237,7 +237,7 @@ fn mosfet_slopes(d: &Device, v: [f64; 3]) -> [f64; 3] {
 
 /// Derivatives of the current into the collector, and into the base, by the voltages of
 /// collector, base and emitter.
-fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
+pub(super) fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
     // Both mirror signs of the PNP cancel in the derivative.
     let sign = if d.kind() == Kind::Npn { 1.0 } else { -1.0 };
     let (vbe, vbc) = (sign * (v[1] - v[2]), sign * (v[1] - v[0]));
@@ -257,7 +257,7 @@ fn bjt_slopes(d: &Device, v: [f64; 3]) -> [[f64; 3]; 2] {
 }
 
 /// Derivatives of the behavioural source `d` by its controls at `values`; 0 for constants.
-fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
+pub(super) fn source_slopes(d: &Device, values: &mut [f64]) -> Vec<f64> {
     let mut slopes = vec![0.0; values.len()];
     if let Some(gradient) = &d.fg {
         gradient(values, &mut slopes);
@@ -420,6 +420,15 @@ impl<'a> Linear<'a> {
             linear.add(&mut index, one, two, c(-m.m));
             linear.add(&mut index, two, one, c(-m.m));
         }
+        for core in &circuit.cores {
+            let henries = core.curve.inductance(linear.common_amps(core));
+            for (me, turns) in core.windings() {
+                for (other, t) in core.windings() {
+                    let (row, column) = (linear.branch[me], linear.branch[other]);
+                    linear.add(&mut index, row, column, c(-henries * turns * t));
+                }
+            }
+        }
         // A row or column without an entry stays: the matrix is singular then.
         for (k, d) in circuit.devices.iter().enumerate() {
             if d.is_probed() {
@@ -541,8 +550,7 @@ impl<'a> Linear<'a> {
                 parts.conduct(nodes, CB, g(if on { GMIN } else { 1.0 / d.p }));
                 parts.conduct(nodes, AB, g(GMIN));
             }
-            Kind::Charge => {
-                // i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+            Kind::Bi | Kind::Bv | Kind::Charge => {
                 let ctl = Controls {
                     branch: &self.branch,
                     drivers: &[],
@@ -559,39 +567,7 @@ impl<'a> Linear<'a> {
                         Term::Node(n) => n - 1,
                         Term::Current(device) => self.branch[device],
                     };
-                    parts.flows.push(Flow {
-                        from: 0,
-                        to: 1,
-                        column,
-                        coefficient: c(slope),
-                    });
-                }
-            }
-            Kind::Bi | Kind::Bv => {
-                let ctl = Controls {
-                    branch: &self.branch,
-                    drivers: &[],
-                    drives: &[],
-                    past: None,
-                    slots: &self.bias.slots,
-                };
-                let value = |&term: &Term| ctl.value(x, term, RUNNING);
-                let mut values: Vec<f64> = d.terms.iter().map(value).collect();
-                let slopes = source_slopes(d, &mut values);
-                for (&term, slope) in d.terms.iter().zip(slopes) {
-                    let column = match term {
-                        Term::Node(0) | Term::Time | Term::Slot(_) => continue,
-                        Term::Node(n) => n - 1,
-                        Term::Current(device) => self.branch[device],
-                    };
-                    if d.kind() == Kind::Bi {
-                        parts.flows.push(Flow {
-                            from: 0,
-                            to: 1,
-                            column,
-                            coefficient: g(slope),
-                        });
-                    } else {
+                    if d.kind() == Kind::Bv {
                         let y = match d.delay {
                             Some((_, seconds)) => Coefficient::Special(Special::Delay {
                                 gain: -slope,
@@ -600,6 +576,15 @@ impl<'a> Linear<'a> {
                             None => g(-slope),
                         };
                         parts.row.push((column, y));
+                    } else {
+                        // Charge: i = jw sum dq/dv_k v_k (LoHuWiKa#216).
+                        let charge = d.kind() == Kind::Charge;
+                        parts.flows.push(Flow {
+                            from: 0,
+                            to: 1,
+                            column,
+                            coefficient: if charge { c(slope) } else { g(slope) },
+                        });
                     }
                 }
                 if d.kind() == Kind::Bi {
@@ -614,6 +599,11 @@ impl<'a> Linear<'a> {
         let d = &self.circuit.devices[device];
         let amps = self.bias.x[self.branch[device]];
         (d.curve.as_ref()).map_or(d.v, |curve| curve.inductance(amps))
+    }
+
+    /// DC magnetising current of two saturating windings.
+    fn common_amps(&self, core: &super::Core) -> f64 {
+        core.amps(|l| self.bias.x[self.branch[l]])
     }
 
     /// DC current of a bead.
@@ -649,6 +639,11 @@ impl<'a> Linear<'a> {
 
     fn notes(&self, beads: bool) -> Vec<String> {
         let mut out = Vec::new();
+        for core in &self.circuit.cores {
+            let amps = self.common_amps(core);
+            let beyond = core.curve.beyond_table(amps);
+            out.extend(beyond.then(|| core.curve.notice(amps)));
+        }
         for (k, d) in self.circuit.devices.iter().enumerate() {
             match (&d.small, &d.curve) {
                 (SmallSignal::Bead(b), _) if beads && b.inductor == k => {
@@ -865,6 +860,34 @@ impl<'a> System<'a> {
 }
 
 impl System<'_> {
+    /// One step of iterative refinement: solve again for what is left of `b - A x`. An `x` that
+    /// is only rounding of the factors gets smaller by many decades, a real one stays.
+    pub(super) fn refine(
+        &mut self,
+        b: &[Complex],
+        x: &mut [Complex],
+    ) -> std::result::Result<(), AcError> {
+        let mut rest = b.to_vec();
+        for (&(row, column), &a) in self.linear.at.iter().zip(&self.values) {
+            rest[row] -= a * x[column];
+        }
+        self.solve(&mut rest)?;
+        for (x, part) in x.iter_mut().zip(rest) {
+            *x += part;
+        }
+        Ok(())
+    }
+
+    /// Bound for the terms that a result is the sum of: `|way| |A| |x|`, with the solution `x`
+    /// and the solution `way` of the transposed system for this result. A result far below it
+    /// is only their rounding.
+    pub(super) fn terms(&self, way: &[Complex], x: &[Complex]) -> f64 {
+        let entries = self.linear.at.iter().zip(&self.values);
+        entries
+            .map(|(&(row, column), a)| way[row].abs() * a.abs() * x[column].abs())
+            .sum()
+    }
+
     /// Solve with the transposed matrix, as [`solve`](Self::solve).
     pub(super) fn solve_transposed(
         &mut self,
@@ -1110,6 +1133,12 @@ mod tests {
             for m in &c.couplings {
                 charge[branch[m.l1] + 1] -= m.m * x[branch[m.l2]];
                 charge[branch[m.l2] + 1] -= m.m * x[branch[m.l1]];
+            }
+            for core in &c.cores {
+                let phi = core.curve.flux(core.amps(|l| x[branch[l]]));
+                for (l, turns) in core.windings() {
+                    charge[branch[l] + 1] -= turns * phi;
+                }
             }
             for j in &c.junctions {
                 let (q, _) = junction_charge(j, v_at(x, j.a) - v_at(x, j.b));

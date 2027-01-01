@@ -2,7 +2,7 @@
 // Copyright 2026 The LoHuWiKa Authors
 //! LoHuWiKa#213: test oracle folders are protected files (C1 to C6).
 
-mod support;
+use crate::support;
 
 use support::{broken_anchors, broken_links, repo_doc};
 

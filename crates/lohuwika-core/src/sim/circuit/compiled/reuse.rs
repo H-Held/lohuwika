@@ -6,7 +6,7 @@
 //! coefficients 0 and 1 (the planner leaves them out), and the same pivot order. The pivots
 //! depend on the values, so each run computes its order and compares it.
 
-use super::code::Program;
+use super::code::{Program, Stmt};
 use super::lu::{Order, Stamps, Terms};
 use std::fmt;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -92,6 +92,8 @@ pub(super) struct Saved {
     pub programs: Arc<[Program; 4]>,
     /// Memory before the first program ran.
     pub memory: Vec<f64>,
+    /// Statements per step of a linear circuit, for the program of the whole step.
+    pub step: Option<Arc<[Stmt]>>,
 }
 
 impl Saved {

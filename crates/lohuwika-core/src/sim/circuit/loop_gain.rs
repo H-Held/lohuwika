@@ -4,8 +4,6 @@
 //! inside the loop injects a voltage, then a current, and the loop stays closed. Method and
 //! limits: `docs/api/loop-gain.md`.
 
-use std::ops::ControlFlow;
-
 use lohuwika_math::complex::Complex;
 
 use super::ac::{AcError, Linear, System};
@@ -13,6 +11,15 @@ use crate::error::invalid;
 
 /// A loop gain below this part of the terms it is the difference of is only their rounding.
 const CANCELLED: f64 = 1e-14;
+
+/// Points per decade at least, between which the phase is followed (LoHuWiKa#327).
+const PER_DECADE: f64 = 10.0;
+
+/// Between two points the phase turns by at most this many degrees; else a point between them is
+/// calculated, up to [`HALVINGS`] times. More would take long where a delay turns the phase many
+/// times between two points.
+const LARGEST_TURN: f64 = 90.0;
+const HALVINGS: usize = 8;
 
 /// Margin of a loop at the frequency where it applies.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,6 +157,44 @@ fn first_turn(first: Point, second: Point) -> f64 {
 }
 
 impl Curve {
+    /// Go on to the `gain` at `hz`, with more points on the way where the phase is not certain.
+    fn follow(&mut self, probe: &mut Probe<'_>, hz: f64, gain: Complex) {
+        if let Some(from) = self.last.filter(|p| p.hz > 0.0 && hz > p.hz) {
+            let e = lohuwika_math::ln(hz / from.hz);
+            // A little less, so that the 10 points per decade of `.ac` need no more.
+            let steps = (PER_DECADE * e / std::f64::consts::LN_10 - 1e-6).ceil();
+            let mut k = 1.0;
+            while k < steps {
+                let between = from.hz * lohuwika_math::exp(e * k / steps);
+                // Without a solution there: only the points of `.ac` have to have one.
+                if let Ok(gain) = probe.gain(between) {
+                    self.turn_to(probe, between, gain.forward, HALVINGS);
+                }
+                k += 1.0;
+            }
+        }
+        self.turn_to(probe, hz, gain, HALVINGS);
+    }
+
+    /// Add a point, before it others while the phase turns too far.
+    fn turn_to(&mut self, probe: &mut Probe<'_>, hz: f64, gain: Complex, halvings: usize) {
+        for left in (0..halvings).rev() {
+            let Some(from) = self.last.filter(|_| gain.db().is_finite()) else {
+                break;
+            };
+            let turned = unwrap(gain.degrees(), from.phase) - from.phase;
+            let middle = from.hz * (hz / from.hz).sqrt();
+            if turned.abs() <= LARGEST_TURN || !(middle > from.hz && middle < hz) {
+                break;
+            }
+            let Ok(between) = probe.gain(middle) else {
+                break;
+            };
+            self.turn_to(probe, middle, between.forward, left);
+        }
+        self.add(hz, gain);
+    }
+
     fn add(&mut self, hz: f64, gain: Complex) {
         let (db, angle) = (gain.db(), gain.degrees());
         if !db.is_finite() {
@@ -221,24 +266,21 @@ fn refine(
 ) -> Result<Point, AcError> {
     let (mut from, mut to) = (c.from, c.to);
     let side = below(&from);
-    let mut step = |from: &mut Point, to: &mut Point| -> Result<ControlFlow<()>, AcError> {
+    loop {
         let hz = from.hz * (to.hz / from.hz).sqrt();
         if to.hz / from.hz - 1.0 < 1e-12 || hz <= from.hz || hz >= to.hz {
-            return Ok(ControlFlow::Break(()));
+            return Ok(to);
         }
         let gain = probe.gain(hz)?.forward;
         let phase = unwrap(gain.degrees(), 0.5 * (from.phase + to.phase));
         let db = gain.db();
         let middle = Point { hz, db, phase };
         if below(&middle) == side {
-            *from = middle;
+            from = middle;
         } else {
-            *to = middle;
+            to = middle;
         }
-        Ok(ControlFlow::Continue(()))
-    };
-    while step(&mut from, &mut to)?.is_continue() {}
-    Ok(to)
+    }
 }
 
 impl Linear<'_> {
@@ -289,7 +331,7 @@ impl Linear<'_> {
         for &hz in frequencies {
             let gain = probe.gain(hz)?;
             row(hz, gain.forward);
-            curve.add(hz, gain.forward);
+            curve.follow(&mut probe, hz, gain.forward);
             if reversed.is_none() && gain.forward.abs().max(gain.backward.abs()) > 1.0 {
                 reversed = Some(gain.against);
             }

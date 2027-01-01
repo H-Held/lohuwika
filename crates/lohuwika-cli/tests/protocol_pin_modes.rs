@@ -5,7 +5,7 @@
 //! reference checker, written from the draft text and independent of `lohuwika-cosim`, runs
 //! every vector.
 
-mod support;
+use crate::support;
 
 use std::collections::BTreeSet;
 use std::fs;

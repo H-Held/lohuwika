@@ -4,7 +4,7 @@
 //!
 //! References are calculated by hand from the tables of the parts, never with the engine.
 
-mod support;
+use crate::support;
 
 use std::f64::consts::PI;
 use std::fmt::Write as _;
@@ -449,6 +449,44 @@ fn poles_of_a_bead_with_l_vs_current() {
     }
 }
 
+/// LoHuWiKa#346: `.ac`, `.loop` and `.noise` use the bead tables and say that `l_vs_current` of
+/// the same part does not count. The result is that of the part without `l_vs_current`.
+#[test]
+fn small_signal_of_a_bead_with_l_vs_current_gives_a_warning() {
+    let table = "l_vs_current = [[\"0 A\", \"0.5 uH\"], [\"3 A\", \"0.25 uH\"]]\n[[features]]\n";
+    let both = OnePart::new("generic_ferrite_bead", &[("[[features]]\n", table)]);
+    let bead = OnePart::new("generic_ferrite_bead", &[]);
+    let want = "t.cir:3: warning: x1: l_vs_current of part 'generic_ferrite_bead' has no effect: \
+                the bead tables of the part count\n";
+    let noise = "t.cir:4: notice: .noise: library parts only have the noise of their resistors, \
+                 diodes, transistors and switches, an op-amp has no input noise\n\
+                 integrated output noise: ";
+    for (analysis, more) in [
+        (".ac lin 1 100meg 100meg", ""),
+        (".noise v(a) I1 lin 1 100meg 100meg", noise),
+    ] {
+        let body = format!("I1 0 a 3 AC 1\nX1 a 0 generic_ferrite_bead\n{analysis}\n");
+        let r = run_with(&both.dir(), &[], &body);
+        let plain = run_with(&bead.dir(), &[], &body);
+        assert_eq!((r.code, plain.code), (0, 0), "{analysis}");
+        assert_eq!(r.err, format!("{want}{}", plain.err), "{analysis}");
+        assert!(plain.err.starts_with(more), "{}", plain.err);
+        assert_eq!(plain.err.is_empty(), more.is_empty(), "{}", plain.err);
+        assert_eq!(r.out, plain.out, "{analysis}");
+    }
+    // Without an L parallel to an R the bead tables do not count: the curve does.
+    let other = "type = \"R\"\nnodes = [\"p\", \"n1\"]";
+    let edits = [
+        ("[[features]]\n", table),
+        (other, &other.replace("n1", "n")),
+    ];
+    let lib = OnePart::new("generic_ferrite_bead", &edits);
+    let body = "I1 0 a 3 AC 1\nX1 a 0 generic_ferrite_bead\n.ac lin 1 1meg 1meg\n";
+    let r = run_with(&lib.dir(), &[], body);
+    let why = "the model needs one L and one R parallel to it\n";
+    assert_eq!((r.code, r.err), (0, format!("t.cir:3{BEAD}{why}")));
+}
+
 /// `.pz`: what has no poles is named, not the bead before it; tables that no analysis can use
 /// give their one warning.
 #[test]
@@ -464,9 +502,8 @@ fn pole_zero_messages_of_other_parts() {
 
     let body = "V1 in 0 0\nR1 in a 1\nX1 a 0 b 0 generic_inductor_coupled -dcr\nR2 b 0 1k\n\
                 .pz in 0 b 0 vol pol\n";
-    let want = "t.cir:4: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no \
-                effect: coupled inductances are constant\n";
-    assert_eq!(roots(&library(), body).1, want);
+    // TC-328-1: coupled windings use the table, so no warning is left.
+    assert_eq!(roots(&library(), body).1, "");
 
     let other = [(
         "type = \"R\"\nnodes = [\"p\", \"n1\"]",
@@ -508,19 +545,23 @@ fn c3_bead_with_another_model_gives_a_warning() {
 const COUPLED: &str = "V1 a 0 SIN(0 100 100k){ac}\nX1 a 0 b 0 generic_inductor_coupled -dcr\n\
                        R2 b 0 1k\n";
 
-/// C3: the engine couples only constant inductances; `coupling = 0` leaves two single ones.
+/// C3: `coupling = 0` leaves two single inductors, each with the table.
+/// TC-328-1: coupled windings follow the table too (LoHuWiKa#328). 100 V at 100 kHz give 318 uVs,
+/// far above the 45.4 uVs at 17 A, so a transient has the notice of each flux and no warning.
 #[test]
-fn c3_coupled_windings_keep_their_inductance_with_a_warning() {
-    let want = "t.cir:3: warning: x1: l_vs_current of part 'generic_inductor_coupled' has no \
-                effect: coupled inductances are constant\n";
-    for (ac, analysis) in [("", ".tran 10n 10u\n"), (" AC 1", ".ac lin 1 1k 1k\n")] {
-        let r = run(&format!("{}{analysis}", COUPLED.replace("{ac}", ac)));
-        assert_eq!(r.err, want, "{analysis}");
-    }
+fn c3_coupled_windings_use_the_table_without_a_warning() {
+    let r = run(&format!("{}.tran 10n 10u\n", COUPLED.replace("{ac}", "")));
+    let names: Vec<_> = r.err.lines().map(|l| l.split(':').nth(1)).collect();
     assert_eq!(
-        run(&format!("{}.op\n", COUPLED.replace("{ac}", ""))).err,
-        ""
+        names,
+        [Some(" x1.l1 with x1.l2"), Some(" x1.l1")],
+        "{}",
+        r.err
     );
+    for (ac, analysis) in [(" AC 1", ".ac lin 1 1k 1k\n"), ("", ".op\n")] {
+        let r = run(&format!("{}{analysis}", COUPLED.replace("{ac}", ac)));
+        assert_eq!(r.err, "", "{analysis}");
+    }
 
     // 1 V for 40 us: 20.65 uVs to 7 A, 8.55 to 10 A, 7.8 to 13 A, 3 left: 2.4 x - 0.075 x^2.
     let lib = OnePart::new(
@@ -536,6 +577,104 @@ fn c3_coupled_windings_keep_their_inductance_with_a_warning() {
         let i = last(&Table::parse(&r.out), "i(x1.l1)");
         assert!((i - 13.0 - above).abs() < 1e-3 * i, "{solver}: {i}");
     }
+}
+
+/// `l_vs_current` of `generic_inductor_coupled` in A and H.
+const COUPLED_TABLE: [(f64, f64); 5] = [
+    (0.0, 3e-6),
+    (7.0, 2.9e-6),
+    (10.0, 2.8e-6),
+    (13.0, 2.4e-6),
+    (17.0, 1.8e-6),
+];
+
+/// Flux of the coupled part's table by its trapezoids, odd in the current.
+fn coupled_flux(amps: f64) -> f64 {
+    let x = amps.abs();
+    let mut sum = 1.8e-6 * (x - 17.0).max(0.0);
+    for w in COUPLED_TABLE.windows(2) {
+        let ((i0, l0), (i1, l1)) = (w[0], w[1]);
+        let to = x.clamp(i0, i1);
+        let l = l0 + (l1 - l0) * (to - i0) / (i1 - i0);
+        sum += 0.5 * (l0 + l) * (to - i0);
+    }
+    sum.copysign(amps)
+}
+
+/// LoHuWiKa#328 C1: winding 2 open, both windings driven alike and against each other. With
+/// k = -0.6 equal currents cancel in the core and only 40 % of the flux is left; opposite ones
+/// add up there.
+#[test]
+fn coupled_windings_follow_the_flux_of_the_table() {
+    let close = |got: f64, want: f64, what: &str| {
+        assert!((got - want).abs() < 2e-3 * want.abs(), "{what}: {got}");
+    };
+    for solver in SOLVERS {
+        let end = "generic_inductor_coupled -dcr\n.tran 20n";
+        let open = run(&format!(
+            "V1 a 0 1\nR2 b 0 1meg\nX1 a 0 b 0 {end} 40u uic\n{solver}"
+        ));
+        let t = Table::parse(&open.out);
+        close(coupled_flux(last(&t, "i(x1.l1)")), 40e-6, "open");
+        close(last(&t, "v(b)"), -0.6, "open");
+        for (sign, stop, turns) in [(1.0, "8u", 0.0), (-1.0, "30u", 2.0)] {
+            let r = run(&format!(
+                "V1 a 0 1\nV2 b 0 {sign}\nX1 a 0 b 0 {end} {stop} uic\n{solver}"
+            ));
+            let t = Table::parse(&r.out);
+            let i = last(&t, "i(x1.l1)");
+            assert!((last(&t, "i(x1.l2)") - sign * i).abs() < 1e-6 * i);
+            let seconds = if sign > 0.0 { 8e-6 } else { 30e-6 };
+            let phi = 0.4 * coupled_flux(i) + 0.6 * coupled_flux(turns * i);
+            close(phi, seconds, stop);
+        }
+    }
+}
+
+/// LoHuWiKa#328: at 15 A in both windings the core has no flux (3 uH) and each leakage path has
+/// 2.1 uH, so L = 0.4 * 2.1 + 0.6 * 3 = 2.64 uH and M = -1.8 uH.
+#[test]
+fn coupled_windings_have_their_inductance_at_the_operating_point() {
+    let body = "V1 in 0 15 AC 1\nR1 in a 1\nI2 0 b 15\nR2 b 0 1meg\n\
+                X1 a 0 b 0 generic_inductor_coupled -dcr\n";
+    let r = run(&format!("{body}.ac lin 1 10k 10k\n"));
+    assert_eq!(r.err, "");
+    let t = Table::parse(&r.out);
+    let ratio = t.cols["mag_db(b)"][0] - t.cols["mag_db(a)"][0];
+    let want = 20.0 * (1.8_f64 / 2.64).log10();
+    assert!((ratio - want).abs() < 1e-3, "{ratio} {want}");
+    // The slow pole is -R1 / L1; that of winding 2 is far away at 1 megohm.
+    let (list, err) = roots(&library(), &format!("{body}.pz in 0 b 0 vol pol\n"));
+    assert_eq!(err, "");
+    let slow = list[0]
+        .iter()
+        .map(|z| z.abs())
+        .fold(f64::INFINITY, f64::min);
+    assert!((slow * 2.64e-6 - 1.0).abs() < 1e-3, "{slow}");
+}
+
+/// LoHuWiKa#328: the steady state of `--shoot` has the flux of the table in every row.
+#[test]
+fn shooting_uses_the_table_of_coupled_windings() {
+    let body = "V1 in 0 PULSE(10 18 0 1n 1n 4.999u 10u)\nR1 in a 1\nR2 b 0 0.5\n\
+                X1 a 0 b 0 generic_inductor_coupled -dcr\n.tran 10n 20u\n";
+    let r = run_with(&library(), &["--shoot", "10u"], body);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let text: Vec<&str> = r.out.lines().filter(|l| !l.starts_with('#')).collect();
+    let t = Table::parse(&text.join("\n"));
+    let (time, v) = (t.col("time"), t.col("v(a)"));
+    let (one, two) = (t.col("i(x1.l1)"), t.col("i(x1.l2)"));
+    let phi = |k: usize| 0.4 * coupled_flux(one[k]) + 0.6 * coupled_flux(one[k] - two[k]);
+    let (mut volt_seconds, mut worst, mut linear) = (0.0, 0.0_f64, 0.0_f64);
+    for k in 1..time.len() {
+        volt_seconds += 0.5 * (v[k] + v[k - 1]) * (time[k] - time[k - 1]);
+        worst = worst.max((phi(k) - phi(0) - volt_seconds).abs());
+        let constant = 3e-6 * (one[k] - one[0]) - 1.8e-6 * (two[k] - two[0]);
+        linear = linear.max((constant - volt_seconds).abs());
+    }
+    assert!(worst < 0.02e-6, "{worst} Vs");
+    assert!(linear > 0.5e-6, "{linear} Vs");
+    assert!(volt_seconds.abs() < 0.02e-6, "steady: {volt_seconds} Vs");
 }
 
 /// C3: a table that belongs to no single inductor.

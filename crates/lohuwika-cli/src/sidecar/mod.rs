@@ -16,12 +16,12 @@ use lohuwika_libformat::toml::{self, Data, Entry, Node, Table};
 use lohuwika_libformat::units::{parse_quantity, unit_suggestion, QuantityError};
 use lohuwika_libformat::util::fmt_g;
 use lohuwika_spice::lexer::{Line, SourceLoc};
-use lohuwika_spice::netlist::{
-    flatten_with_parts, read_spice_file, FlattenOptions, ProjectLines, ReadOptions,
-};
+use lohuwika_spice::netlist::{flatten_with_parts, FlattenOptions, ProjectLines};
 use lohuwika_spice::parts::{PartError, PartLibrary};
 
 use kicad::KicadNetlist;
+
+use crate::boards;
 
 /// Version `MAJOR.MINOR` of the project file format this program reads.
 pub(crate) const PROJECT_FORMAT: &str = "1.0";
@@ -290,7 +290,7 @@ struct NetlistNames {
 
 impl NetlistNames {
     fn read(netlist: &Path) -> Self {
-        let deck = read_spice_file(&netlist.display().to_string(), &ReadOptions::default());
+        let deck = boards::read(&netlist.display().to_string());
         let flat = flatten_with_parts(&deck, &FlattenOptions::default());
         let mut n = Self::default();
         for e in &flat.elements {
@@ -327,7 +327,6 @@ struct Reader<'a> {
     names: &'a NetlistNames,
     kicad: Option<Result<KicadNetlist, ()>>,
     kicad_path: Option<(String, usize, usize)>,
-    keys: BTreeMap<(usize, usize), String>,
 }
 
 /// Place of an entry: line and column of its key.
@@ -340,7 +339,7 @@ fn at_node(n: &Node) -> (usize, usize) {
 }
 
 /// A name of letters, digits and `_`, starting with a letter or `_`.
-fn is_name(s: &str) -> bool {
+pub(crate) fn is_name(s: &str) -> bool {
     let mut c = s.chars();
     c.next()
         .is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
@@ -602,7 +601,7 @@ fn devices(r: &mut Reader<'_>, node: &Node, swept: &Swept) -> Vec<Device> {
         );
         return out;
     };
-    if !items.is_empty() && r.library.is_none() && !r.problems.iter().any(|p| p.code == "E1516") {
+    if !items.is_empty() && r.library.is_none() {
         let text = "devices need a part library: give --library <dir>";
         r.bad("E1516", at_node(&items[0]), "devices", text);
     }
@@ -963,12 +962,14 @@ enum Target {
     Global(String),
 }
 
-/// Read `param` of a sweep or tolerance entry.
+/// Read `param` of a sweep (`sweep`) or tolerance entry. A tolerance entry leaves the type of a
+/// device parameter to the `.tol` line (LoHuWiKa#336).
 fn target(
     r: &mut Reader<'_>,
     e: &Entry,
     key: &str,
     devices: &BTreeMap<String, (String, Option<&PartDef>)>,
+    sweep: bool,
 ) -> Option<Target> {
     let text = r.string(e, key)?;
     if let Some((dev, p)) = text.split_once('.') {
@@ -987,7 +988,7 @@ fn target(
             r.bad("E0201", at(e), key, text);
             return None;
         };
-        if !matches!(pd.ty.as_str(), "real" | "integer" | "") {
+        if sweep && !matches!(pd.ty.as_str(), "real" | "integer" | "") {
             let text = format!(
                 "parameter '{p}' of part '{}' is no number; it cannot be swept",
                 def.id
@@ -1061,7 +1062,7 @@ fn sweep(
             r.bad("E1503", head, &key, "sweep entry needs param");
             continue;
         };
-        let Some(tg) = target(r, pe, &format!("{key}.param"), devices) else {
+        let Some(tg) = target(r, pe, &format!("{key}.param"), devices, true) else {
             continue;
         };
         let what = match &tg {
@@ -1372,24 +1373,31 @@ fn tolerance(
                 }
             }
             let name = match te.key.as_str() {
-                "param" => {
-                    if let Some(tg) = target(r, te, &tk, devices) {
-                        if swept.contains(&tg) {
-                            let text = format!(
-                                "parameter '{}' is in [[sweep]] and [tolerance]",
-                                shown(&te.value)
-                            );
-                            r.bad("E1535", at(te), &tk, text);
-                        } else {
-                            let text = format!(
-                                "tolerance of parameter '{}' is not supported: --mc and --wc vary the R, C and L of the netlist",
-                                shown(&te.value)
-                            );
-                            r.bad("E1545", at(te), &tk, text);
-                        }
+                "param" => match target(r, te, &tk, devices, false) {
+                    Some(tg) if swept.contains(&tg) => {
+                        let text = format!(
+                            "parameter '{}' is in [[sweep]] and [tolerance]",
+                            shown(&te.value)
+                        );
+                        r.bad("E1535", at(te), &tk, text);
+                        None
                     }
-                    None
-                }
+                    // LoHuWiKa#336: the `.tol` line checks type, value and range of the parameter.
+                    Some(Target::Device { device, param, .. }) => Some(format!(
+                        "x{}.{}",
+                        device.to_ascii_lowercase(),
+                        param.to_ascii_lowercase()
+                    )),
+                    Some(Target::Global(_)) => {
+                        let text = format!(
+                            "tolerance of parameter '{}' is not supported: --mc and --wc vary the R, C and L of the netlist and the parameters of devices",
+                            shown(&te.value)
+                        );
+                        r.bad("E1545", at(te), &tk, text);
+                        None
+                    }
+                    None => None,
+                },
                 "type" => match r.string(te, &tk) {
                     Some(ty) if ["r", "c", "l"].contains(&ty.to_ascii_lowercase().as_str()) => {
                         Some(ty.to_ascii_lowercase())
@@ -1501,7 +1509,6 @@ pub(crate) fn read(
         names: &names,
         kicad: None,
         kicad_path: None,
-        keys: BTreeMap::new(),
     };
     for e in &doc.entries {
         if e.key == "instances" {
@@ -1596,7 +1603,7 @@ pub(crate) fn read(
     if !r.problems.is_empty() {
         return Err(r.problems);
     }
-    let mut keys = std::mem::take(&mut r.keys);
+    let mut keys = BTreeMap::new();
     let mut note = |g: &Generated| {
         keys.insert((g.line, g.col), g.key.clone());
     };
@@ -1676,17 +1683,19 @@ pub(crate) fn run_project(
         }
         crate::EXIT_INPUT
     };
-    let p = match crate::pdf_report::project::load(a.project) {
-        Ok(p) => p,
+    use crate::pdf_report::project;
+    let loaded = project::load(a.project).and_then(|p| match p.file.clone() {
+        Some(file) => Ok((p, file)),
+        None => Err(project::no_project_file(a.project)),
+    });
+    let (p, file) = match loaded {
+        Ok(found) => found,
         Err(f) => {
             for l in &f.lines {
                 let _ = writeln!(err, "{l}");
             }
             return crate::EXIT_INPUT;
         }
-    };
-    let Some(file) = p.file.clone() else {
-        return crate::EXIT_INPUT;
     };
     let doc = match parse(&file) {
         Ok(d) => d,

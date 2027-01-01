@@ -127,8 +127,10 @@ impl Reach<'_> {
             let sensed = [d.a, d.b, d.c, d.d];
             self.open.extend(sensed.map(|n| (n, false)));
         }
-        for m in &self.circuit.couplings {
-            for (one, other) in [(m.l1, m.l2), (m.l2, m.l1)] {
+        let couplings = self.circuit.couplings.iter().map(|m| (m.l1, m.l2));
+        let cores = self.circuit.cores.iter().map(|m| (m.l1, m.l2));
+        for (l1, l2) in couplings.chain(cores) {
+            for (one, other) in [(l1, l2), (l2, l1)] {
                 if one == k {
                     self.take(other);
                     let d = &self.circuit.devices[other];

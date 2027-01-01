@@ -105,7 +105,8 @@ fn doc_covers_the_field_tool_and_its_codes() {
     // LoHuWiKa#046: every `E094n` of `src/field` has a row, and the field sections exist.
     let field_dir = format!("{SRC}/field");
     let codes = codes(&[&field_dir], "E094");
-    assert_eq!(codes, ["E0940", "E0941", "E0942"]);
+    // TC-047-3: E0943 and E0944 of `field --freq` (LoHuWiKa#047, `src/field/emc.rs`).
+    assert_eq!(codes, ["E0940", "E0941", "E0942", "E0943", "E0944"]);
     let doc = fs::read_to_string(DOC).expect("docs/api/layout.md");
     for need in codes.iter().map(|c| format!("| {c} |")).chain(
         [
@@ -242,4 +243,37 @@ fn doc_covers_the_peec_tool_and_its_codes() {
     assert_eq!(missing_peec(&doc, &codes), Vec::<String>::new());
     let broken = doc.replace("| E1144 |", "| E1414 |");
     assert_eq!(missing_peec(&broken, &codes), ["| E1144 |"]);
+}
+
+/// LoHuWiKa#037: the codes, columns, keys and options of `thermal`.
+#[test]
+fn doc_covers_the_thermal_tool_and_its_codes() {
+    let doc = fs::read_to_string(DOC).expect("layout.md");
+    let codes = codes(&[&format!("{SRC}/thermal")], "E091");
+    assert_eq!(codes, ["E0910", "E0911", "E0912"]);
+    assert_eq!(missing(&doc, &codes), Vec::<String>::new());
+    let (_, own) = doc.split_once("## Tool `thermal`").expect("section");
+    let own = own.split("\n## ").next().expect("text");
+    let source = fs::read_to_string(format!("{SRC}/thermal/config.rs")).expect("config.rs");
+    let keys: Vec<&str> = source
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("pub ")?.split_once(": "))
+        .map(|(key, _)| key)
+        .filter(|k| !["reference", "place", "heat_sources", "fixed"].contains(k))
+        .collect();
+    assert_eq!(keys.len(), 16, "{keys:?}");
+    for key in keys {
+        assert!(own.contains(&format!("\n{key} = ")), "{key}");
+    }
+    for name in [
+        "`stored_j`",
+        "`energy_error`",
+        "`I(<name>)`",
+        "`T(<REF.PAD>)`",
+    ] {
+        assert!(own.contains(name), "{name}");
+    }
+    for option in ["--t-end <s>", "--steady", "--csv <file>", "--png-every <s>"] {
+        assert!(doc.contains(&format!("| `{option}` |")), "{option}");
+    }
 }

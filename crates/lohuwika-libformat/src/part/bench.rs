@@ -5,12 +5,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::csv::{check_utf8, load_csv};
+use crate::csv::{load_csv, report_not_utf8};
 use crate::ctx::{matches, opt, req, VT};
 use crate::measurement::{self, is_measurement, Axis};
 use crate::toml::{Node, Table};
 use crate::units::{is_known_unit, known_units};
-use crate::util::{fmt_g, is_element_name, join_quoted, read_text, suggestion_hint};
+use crate::util::{fmt_g, is_element_name, join_quoted, suggestion_hint};
 
 use super::checker::{ExprKind, PartChecker, PendingExpr};
 use super::resolve::Scope;
@@ -86,9 +86,9 @@ impl PartChecker<'_> {
             let analysis = self
                 .ctx
                 .choice(t, "analysis", &["op", "dc", "tran"], &where_);
-            let mut t_stop = -1.0f64;
+            // `stop` of the test, when it is valid.
+            let mut t_stop = None;
             let mut sweep = None;
-            let mut have_range = false;
             let mut sweep_unit = None;
             if let Some(an) = analysis.as_deref() {
                 if an == "tran" && !t.contains("stop") {
@@ -144,8 +144,7 @@ impl PartChecker<'_> {
                         "",
                     );
                 } else {
-                    t_stop = stop.num;
-                    have_range = true;
+                    t_stop = Some(stop.num);
                 }
             }
             if step.ok && step.num <= 0.0 {
@@ -193,7 +192,6 @@ impl PartChecker<'_> {
                 analysis.as_deref(),
                 &tnodes,
                 &tnames,
-                have_range,
                 t_stop,
                 sweep,
                 sweep_unit,
@@ -652,8 +650,7 @@ impl PartChecker<'_> {
         analysis: Option<&str>,
         tnodes: &BTreeSet<String>,
         tnames: &BTreeSet<String>,
-        have_range: bool,
-        t_stop: f64,
+        t_stop: Option<f64>,
         sweep: Option<Sweep>,
         sweep_unit: Option<&str>,
     ) {
@@ -819,7 +816,7 @@ impl PartChecker<'_> {
             let atv = self.value(x, "at", at_unit, false, &xw, ExprKind::Normal);
             if atv.ok {
                 if let Some(an) = analysis {
-                    self.check_at_range(x, &xw, an, atv.num, have_range, t_stop, sweep);
+                    self.check_at_range(x, &xw, an, atv.num, t_stop, sweep);
                 }
             }
             if x.contains("file") {
@@ -836,8 +833,7 @@ impl PartChecker<'_> {
         xw: &str,
         analysis: &str,
         at: f64,
-        have_range: bool,
-        t_stop: f64,
+        t_stop: Option<f64>,
         sweep: Option<Sweep>,
     ) {
         let at_node = match x.get("at") {
@@ -854,7 +850,8 @@ impl PartChecker<'_> {
                 "remove `at`; an operating point has a single value",
                 len,
             );
-        } else if have_range && analysis == "tran" && (at < 0.0 || at > t_stop) {
+        } else if let Some(t_stop) = t_stop.filter(|&s| analysis == "tran" && (at < 0.0 || at > s))
+        {
             let loc = self.ctx.at(at_node);
             let len = self.ctx.value_len(at_node);
             let msg = format!(
@@ -923,10 +920,13 @@ impl PartChecker<'_> {
             let loc = self.ctx.key_at(x, "unit");
             self.needs_new_format(loc, "`unit` in [[tests.expect]]");
         }
-        let text = read_text(std::path::Path::new(&full)).unwrap_or_default();
+        let bytes = std::fs::read(&full).unwrap_or_default();
+        let text = String::from_utf8_lossy(&bytes);
         if is_measurement(&text) {
-            self.check_expect_measurement(x, xw, (&text, &disp), unit, axis);
-            check_utf8(&full, &disp, self.ctx.diags);
+            // A wrong cell keeps its message and place, as for a drive (LoHuWiKa#315).
+            if self.check_expect_measurement(x, xw, (&text, &disp), unit, axis) {
+                report_not_utf8(&bytes, &disp, self.ctx.diags);
+            }
             return;
         }
         let ct = load_csv(&full, &disp, self.ctx.diags);
@@ -958,6 +958,7 @@ impl PartChecker<'_> {
     }
 
     /// A reference file in the format of SPEC section 19: `(text, path for messages)`.
+    /// Returns whether everything fits.
     fn check_expect_measurement(
         &mut self,
         x: &Table,
@@ -965,17 +966,20 @@ impl PartChecker<'_> {
         (text, shown): (&str, &str),
         unit: Option<String>,
         axis: Option<Axis<'_>>,
-    ) {
+    ) -> bool {
         let loc = self.ctx.key_at(x, "file");
         self.needs_new_format(loc, "a measurement file");
         let Some(column) = self.ctx.str(x, "column") else {
-            return;
+            return false;
         };
-        let Some(axis) = axis else { return };
+        let Some(axis) = axis else { return false };
         let found = measurement::parse_axis(text, shown, axis);
         let column = match found.and_then(|m| m.choose(Some(&column)).cloned()) {
             Ok(c) => c,
-            Err(p) => return self.measurement_problem(&p, shown),
+            Err(p) => {
+                self.measurement_problem(&p, shown);
+                return false;
+            }
         };
         let probe = self.ctx.str(x, "probe").unwrap_or_default();
         let Some(unit) = unit.or_else(|| probe_unit(&probe).map(str::to_owned)) else {
@@ -987,11 +991,13 @@ impl PartChecker<'_> {
                 "add `unit`, the unit of the probe",
                 1,
             );
-            return;
+            return false;
         };
         if column.in_unit(&unit).is_none() {
             self.unit_differs(x, &column.name, &column.unit, &unit);
+            return false;
         }
+        true
     }
 
     fn unit_differs(&mut self, x: &Table, column: &str, found: &str, wanted: &str) {

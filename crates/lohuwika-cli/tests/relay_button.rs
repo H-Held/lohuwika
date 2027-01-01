@@ -3,14 +3,18 @@
 //! Parts `generic_relay` and `generic_button_push` (LoHuWiKa#015): `ctl015_cNN` is check CNN of
 //! the ticket. Reference values: `data/relay_button/reference.py`.
 
-#[path = "support/part_file.rs"]
-mod part_file;
-mod support;
+use crate::balance;
+use crate::part_file;
+use crate::support;
 
 use std::fs;
 
+use balance::{
+    broken, detected, energy, every_row, into, kcl, probes, square, Checked, Flow, OPEN,
+};
 use part_file::{
-    close, finite, last, reference, refused, refuses_a_vendor_id, run, table, value, PartFile,
+    close, finite, last, reference, refused, refuses_a_vendor_id, run, signal, table, value, Case,
+    PartFile,
 };
 use support::{cli, Table, ROOT};
 
@@ -395,6 +399,86 @@ fn ctl015_c43_signals() {
     }
 }
 
+/// The relay with a coil pulse of 0.5 ms.
+fn switched_relay(set: &str) -> String {
+    let probes = probes(&["coil_p", "coil_n", "com", "no", "nc"]);
+    let lines = format!("{probes}\n.tran 10u 1m");
+    relay(set, "pulse(0 12 0.1m 1u 1u 0.5m 1)", &lines)
+}
+
+/// The contact between `volts` with the current `amps` is `r_on` or `r_off`.
+fn contact(t: &Table, c: &Case, volts: &[f64], amps: &[f64], closed: &[f64]) -> Checked {
+    every_row(t, "contact resistance", |k| {
+        let ohms = c.value(if closed[k] > 0.5 { "r_on" } else { "r_off" });
+        (volts[k] - ohms * amps[k]).abs() <= 1e-6 * volts[k].abs() + ohms * OPEN + 2e-9
+    })
+}
+
+/// Coil and contacts are two separate circuits. The energy into the coil is its heat and its
+/// field; the contacts are resistors, so they only take power.
+fn relay_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["coil_p", "coil_n"], 1e-6, OPEN)?;
+    kcl(t, &["com", "no", "nc"], 1e-6, OPEN)?;
+    let i = into(t, "coil_p");
+    let v = t.col("v(c)");
+    let flow = Flow {
+        taken: &|k| v[k] * i[k],
+        given: &|k| c.value("r_coil") * square(i[k]),
+        stored: &|k| 0.5 * c.value("l_coil") * square(i[k]),
+    };
+    energy("coil energy", t, &flow, 1e-3, 1e-15)?;
+    let closed = signal(t, "contact_closed");
+    let open: Vec<f64> = closed.iter().map(|x| 1.0 - x).collect();
+    for (pin, closed) in [("no", closed), ("nc", &open)] {
+        let (com, far, out) = (t.col("v(com)"), t.col(&format!("v({pin})")), into(t, pin));
+        let volts: Vec<f64> = com.iter().zip(far).map(|(a, b)| a - b).collect();
+        let amps: Vec<f64> = out.iter().map(|i| -i).collect();
+        contact(t, c, &volts, &amps, closed)?;
+    }
+    Ok(())
+}
+
+fn probed_button(set: &str, stim: &str) -> String {
+    button(set, stim, &format!("{}\n.tran 10u 1m", probes(&["a", "b"])))
+}
+
+fn button_rules(c: &Case, t: &Table) -> Checked {
+    kcl(t, &["a", "b"], 1e-6, OPEN)?;
+    let volts: Vec<f64> = t
+        .col("v(a)")
+        .iter()
+        .zip(t.col("v(b)"))
+        .map(|(a, b)| a - b)
+        .collect();
+    contact(t, c, &volts, into(t, "a"), signal(t, "contact_closed"))
+}
+
+/// The rules of the runs at the limits find a wrong part. The tests of `support/balance.rs` cover
+/// the other rules.
+#[test]
+fn rules_detect_a_wrong_part() {
+    let c = |file: &str, body: &str| PartFile::read(file).case(body);
+    let body = switched_relay("l_coil=10m v_pull_in=1 v_drop_out=0.5 t_operate=1u");
+    relay_rules(&c(RELAY, &body), &table(&body)).expect("the shipped part");
+    for (old, new, rule) in [
+        ("r = \"{r_coil}\"", "r = \"{1.01 * r_coil}\"", "coil energy"),
+        ("l = \"{l_coil}\"", "l = \"{1.05 * l_coil}\"", "coil energy"),
+        (
+            "contact ? r_off : r_on",
+            "contact ? r_off : 1.01 * r_on",
+            "contact resistance",
+        ),
+    ] {
+        let t = broken(RELAY, old, new, &body);
+        detected(relay_rules(&c(RELAY, &body), &t), rule);
+    }
+    let body = probed_button("", ".stim X1 pressed steps 0:0 0.1m:1");
+    button_rules(&c(BUTTON, &body), &table(&body)).expect("the shipped part");
+    let old = "contact_closed ? r_on : r_off";
+    let t = broken(BUTTON, old, "contact_closed ? r_on : 0.9 * r_off", &body);
+    detected(button_rules(&c(BUTTON, &body), &t), "contact resistance");
+}
+
 /// One run per limit: 36 runs.
 mod speed_medium {
     use super::*;
@@ -402,27 +486,24 @@ mod speed_medium {
     /// The two coil voltages have to fit each other: a limit of one comes with a fitting other one.
     #[test]
     fn ctl015_c03_every_limit_of_every_parameter_and_drive() {
-        let tran = ".tran 10u 1m";
-        let runs = PartFile::read(RELAY).at_every_limit(|set, _| {
+        let body = |set: &str, _: &str| {
             let extra = match set {
                 "v_pull_in=1e-1" => "v_drop_out=0.05",
                 "v_drop_out=4e2" => "v_pull_in=450",
                 _ => "",
             };
-            relay(
-                &format!("{set} {extra}"),
-                "pulse(0 12 0.1m 1u 1u 0.5m 1)",
-                tran,
-            )
-        });
+            switched_relay(&format!("{set} {extra}"))
+        };
+        let runs = PartFile::read(RELAY).checked_at_every_limit(body, relay_rules);
         assert_eq!(runs, 2 * 12);
-        let runs = PartFile::read(BUTTON).at_every_limit(|set, stim| {
+        let body = |set: &str, stim: &str| {
             let stim = match stim {
                 "" => ".stim X1 pressed steps 0:0 0.1m:1 0.6m:0",
                 stim => stim,
             };
-            button(set, stim, tran)
-        });
+            probed_button(set, stim)
+        };
+        let runs = PartFile::read(BUTTON).checked_at_every_limit(body, button_rules);
         assert_eq!(runs, 2 * (5 + 1));
     }
 }

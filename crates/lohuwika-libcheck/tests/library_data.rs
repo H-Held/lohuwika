@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 
-use common::{describe, scratch_dir};
+use common::{describe, scratch_dir, text};
 
 const PART: &str = include_str!("fixtures/library_data/table_load.toml");
 
@@ -49,10 +49,6 @@ fn tool(dir: &Path, args: &[&str]) -> Output {
         .args(args)
         .output()
         .expect("the lohuwika-libcheck test binary must start")
-}
-
-fn text(bytes: &[u8]) -> String {
-    String::from_utf8_lossy(bytes).replace("\r\n", "\n")
 }
 
 /// `code file:line:column message` of every message.
@@ -350,5 +346,19 @@ fn c5_a_measurement_file_that_is_not_utf8() {
         };
         assert_eq!(messages(&o), want.iter().map(line).collect::<Vec<_>>());
         assert_eq!(o.status.code(), Some(i32::from(!want.is_empty())));
+        // LoHuWiKa#354: a wrong cell keeps its message alone, in both files.
+        for f in &want {
+            let file = dir.join(format!("b/parts/data/{f}.csv"));
+            let mut bytes = std::fs::read(&file).expect("file");
+            let at = bytes.windows(3).position(|w| w == b"1,1").expect("cell");
+            bytes[at + 2] = b'x';
+            put(&file, bytes);
+            let o = tool(&dir, &["check", "--format=json", "b"]);
+            let found = messages(&o);
+            assert_eq!(found.len(), 1, "{found:?}");
+            assert!(!found[0].contains("UTF-8"), "{found:?}");
+            assert!(found[0].contains(&format!("{f}.csv:4:")), "{found:?}");
+            assert_eq!(o.status.code(), Some(1));
+        }
     }
 }

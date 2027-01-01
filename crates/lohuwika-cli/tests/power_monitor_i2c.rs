@@ -4,7 +4,7 @@
 //! voltage sources and open-drain switches. The transfers are built by hand from section 7.5.1 of
 //! the data sheet SLYS021A.
 
-mod support;
+use crate::support;
 
 use lohuwika_core::power_monitor::i2c::I2cTiming;
 use lohuwika_core::power_monitor::{

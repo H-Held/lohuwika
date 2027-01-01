@@ -3,7 +3,7 @@
 //! LoHuWiKa#181: small currents into a node without a DC path, and nodes that look similar
 //! but have a real operating point.
 
-mod support;
+use crate::support;
 
 use support::{cli, Scratch, Table, NO_OP_WARNING, SOLVERS};
 

@@ -304,10 +304,12 @@ fn unknown_tool_is_an_error() {
     // TC-034-1: the list names `decoupling` (LoHuWiKa#034).
     // TC-110-1: the list of tools gets `stray` (LoHuWiKa#110).
     // TC-049-1: the list of tools gets `hf` (LoHuWiKa#049).
+    // TC-037-1: and `thermal` (LoHuWiKa#037).
+    // TC-178-1: the list of tools gets `coil` (LoHuWiKa#178).
     // TC-080-1: the list of tools gets `peec` (LoHuWiKa#080).
     assert_eq!(
         e.to_string(),
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, peec)"
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)"
     );
     assert_eq!(e.exit, 1);
 }

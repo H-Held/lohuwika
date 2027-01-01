@@ -55,6 +55,8 @@ Messages on standard error, exit code 0:
 | `<file>:<line>: warning: <x>: z_vs_frequency and z_vs_current of part '<id>' have no effect: poles and zeros need constant elements, L and R of the model count` | a ferrite bead, see [Limits](#limits) |
 | `notice: <l>: current <i> A above the last l_vs_current point (<i> A); inductance of the last point used` | a saturating inductor above its table |
 | `warning: .pz: the pole at <p> Hz is not certain: rounding can move it by <x> %` | the relative error can be above 0.1 %. Typical for many equal poles in one loop |
+| `warning: .pz: the pole at <p> Hz is not certain: rounding can move it anywhere` | the relative error can be 100 % or more |
+| `warning: .pz: <n> more poles are not certain` | only the first 5 have a line of their own |
 | `warning: .pz: the list of poles is not confirmed: a pole can be missing or wrong` | the check in step 5 below failed |
 | `notice: .pz: rounding hides poles below <f> Hz: one there would be at 0`<br>`notice: .pz: rounding hides poles above <f> Hz: one there would be missing` | the check failed far away from all poles in the table, usually by terms that cancel |
 

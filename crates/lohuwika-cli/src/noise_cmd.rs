@@ -9,7 +9,7 @@ use std::io::{BufWriter, Write};
 use lohuwika_core::sim::circuit::NoisePoint;
 use lohuwika_spice::import::{NoiseSweep, Simulation};
 
-use crate::csv::push_g;
+use crate::csv::{push_g, text_g};
 use crate::record_cmd::{Choice, Record};
 use crate::{ac_cmd, table_file, RunOutcome};
 
@@ -50,12 +50,6 @@ fn elements<'a>(simulation: &'a Simulation, devices: &[usize]) -> (Vec<&'a str>,
     });
     let of = of.collect();
     (names, of)
-}
-
-fn text_of(v: f64, digits: i32) -> String {
-    let mut s = String::new();
-    push_g(&mut s, v, digits);
-    s
 }
 
 /// Run the analysis `noise`: CSV of all frequencies up to the first without a solution, then the
@@ -136,7 +130,7 @@ pub(crate) fn run(
         Ok(rms) => rms,
         Err(e) => return failure(e, err),
     };
-    let short = |v| text_of(v, 6);
+    let short = |v| text_g(v, 6);
     if let Some((hz, count)) = blind {
         let _ = writeln!(
             err,
@@ -154,13 +148,7 @@ pub(crate) fn run(
         "integrated output noise: {} V rms from {from} Hz to {to} Hz",
         short(rms)
     );
-    RunOutcome {
-        code: crate::EXIT_OK,
-        outcomes: Vec::new(),
-        errors: Vec::new(),
-        power: Vec::new(),
-        limits: None,
-    }
+    RunOutcome::good()
 }
 
 /// Where the rows go.

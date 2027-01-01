@@ -403,10 +403,12 @@ fn kelvin_through_the_cli() {
     // TC-034-2: and `decoupling` (LoHuWiKa#034).
     // TC-110-2: the list of tools gets `stray` (LoHuWiKa#110).
     // TC-049-2: the list of tools gets `hf` (LoHuWiKa#049).
+    // TC-037-2: and `thermal` (LoHuWiKa#037).
+    // TC-178-2: the list of tools gets `coil` (LoHuWiKa#178).
     // TC-080-2: the list of tools gets `peec` (LoHuWiKa#080).
     let (code, _, err) = cli(&["layout", "nosuch", &board]);
     let text =
-        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, peec)\n";
+        "error E0706: unknown layout tool 'nosuch' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)\n";
     assert_eq!((code, err.as_str()), (1, text));
 }
 
@@ -441,7 +443,8 @@ fn hf_through_the_cli() {
         (2, "error E0706: hf needs --freq <list>\n")
     );
     let (code, _, err) = cli(&["layout", "dc", &board, "--config", &config, "--freq", "1"]);
-    let text = "error E0706: --freq is an option of the tool hf, not 'dc'\n";
+    // TC-047-2: `field` takes `--freq` too (LoHuWiKa#047 R1); the message names both tools.
+    let text = "error E0706: --freq is an option of the tools hf and field, not 'dc'\n";
     assert_eq!((code, err.as_str()), (2, text));
     let (code, _, err) = cli(&["layout", "hf", &board, "--freq"]);
     assert_eq!(code, 2);
@@ -600,4 +603,173 @@ fn stray_through_the_cli() {
         let want = "option --victims needs a value";
         assert!(code == 2 && err.contains(want), "{err}");
     }
+}
+
+#[test]
+fn field_freq_through_the_cli() {
+    // LoHuWiKa#047 R1, R3: HF part of `field`; E0944 and E0943 with exit 1 and no view.
+    let dir = Dir::new("field-freq");
+    let config = dir.0.join("c.toml");
+    let ports = "[[dc_source]]\nname = \"in\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+                 [[dc_sink]]\nname = \"out\"\npad = \"J2.1\"\n";
+    fs::write(&config, ports).expect("config");
+    let config = config.to_string_lossy().into_owned();
+    let board = fixture("layer_change.kicad_pcb");
+    let html = dir.0.join("v.html");
+    let html_s = html.to_string_lossy().into_owned();
+    let args = [
+        "layout", "field", &board, "--config", &config, "--json", "--freq", "1e7", "--view",
+        &html_s,
+    ];
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    let f = &v["results"]["hf"]["frequencies"][0];
+    assert_eq!(f["freq_hz"], Value::from(1e7));
+    assert_eq!(f["hotspots"][0]["kind"], "layer change");
+    assert!(html.is_file());
+    fs::remove_file(&html).expect("remove view");
+    let mut empty = args;
+    empty[7] = "";
+    let (code, out, err) = cli(&empty);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(err, "error E0944: no frequency given\n");
+    assert!(!html.exists());
+    let low = dir.0.join("low.toml");
+    fs::write(&low, format!("[field]\nnearfield_mm = 0\n\n{ports}")).expect("config");
+    let low = low.to_string_lossy().into_owned();
+    let mut args = args;
+    args[4] = &low;
+    let (code, out, err) = cli(&args);
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert_eq!(
+        err,
+        "error E0943: near-field height must be > 0 mm above the copper\n"
+    );
+    assert!(!html.exists());
+}
+
+/// LoHuWiKa#037: `thermal` with its options, and the CSV that stays when the board gets too hot.
+#[test]
+fn thermal_through_the_cli() {
+    let dir = Dir::new("thermal");
+    let board = dir.0.join("b.kicad_pcb");
+    fs::copy(fixture("fin.kicad_pcb"), &board).expect("copy");
+    let config = |power: f64| {
+        let text =
+            format!("[dc]\ngrid_mm = 1.0\n\n[[heat_source]]\nref = \"R1\"\npower_w = {power:?}\n");
+        fs::write(dir.0.join("lohuwika-layout.toml"), text).expect("config");
+    };
+    config(1.0);
+    let board = board.to_string_lossy();
+    let path = |name: &str| dir.0.join(name).to_string_lossy().into_owned();
+    let (csv, images, view) = (path("t.csv"), path("img"), path("v.html"));
+    let run = ["layout", "thermal", &board, "--t-end", "2"];
+    let more = ["--steady", "--json", "--csv", &csv, "--png-every", "1"];
+    let more = [&run[..], &more, &["--png-dir", &images, "--view", &view]].concat();
+    let (code, out, err) = cli(&more);
+    assert_eq!((code, err.as_str()), (0, ""));
+    let v: Value = serde_json::from_str(&out).expect("JSON");
+    assert_eq!(v["results"]["steps"], 20);
+    assert_eq!(v["results"]["images"][2]["name"], "thermal_0002.png");
+    assert!(dir.0.join("img/thermal_0002.png").exists());
+    assert!(fs::read_to_string(&view)
+        .expect("view")
+        .contains("id=\"time\""));
+    let text = fs::read_to_string(&csv).expect("csv");
+    // Header, t = 0, 20 steps, steady state.
+    assert_eq!(text.lines().count(), 23);
+    assert!(text.lines().last().is_some_and(|l| l.starts_with("inf,")));
+
+    config(1000.0);
+    let (code, out, err) = cli(&[&run[..], &["--csv", &csv]].concat());
+    assert_eq!((code, out.as_str()), (1, ""));
+    assert!(
+        err.starts_with("error E0911: temperature ") && err.ends_with(" mm; model not valid\n")
+    );
+    let text = fs::read_to_string(&csv).expect("csv");
+    let lengths: Vec<usize> = text.lines().map(|l| l.split(',').count()).collect();
+    assert!(text.ends_with('\n') && lengths.len() > 1);
+    assert!(lengths.iter().all(|n| *n == lengths[0]));
+
+    let (code, _, err) = cli(&["layout", "thermal", &board]);
+    let want = "error E0706: thermal needs --t-end <s> or --steady\n";
+    assert_eq!((code, err.as_str()), (2, want));
+    let (code, _, err) = cli(&["layout", "thermal", &board, "--t-end", "soon"]);
+    assert!(
+        code == 2 && err.contains("--t-end: cannot read value 'soon'"),
+        "{err}"
+    );
+    let (code, _, err) = cli(&["layout", "dc", &board, "--steady"]);
+    let want = "error E0706: --t-end, --steady, --csv and --png-every are options of the tool thermal, not 'dc'\n";
+    assert_eq!((code, err.as_str()), (2, want));
+}
+
+/// `sym.toml` of `examples/fuse-cascade` for 10 ms, in `dir`.
+fn short_scenario(dir: &Dir) -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let from = root.join("examples/fuse-cascade");
+    for name in ["sym.kicad_pcb", "lohuwika-layout.toml"] {
+        fs::copy(from.join(name), dir.0.join(name)).expect(name);
+    }
+    let library = root.join("library").to_string_lossy().replace('\\', "/");
+    let text = fs::read_to_string(from.join("sym.toml")).expect("sym.toml");
+    let text = text.replace("t_end = 600.0", "t_end = 0.01");
+    let text = text.replace("../../library", &library);
+    let path = dir.0.join("sym.toml");
+    fs::write(&path, text).expect("scenario");
+    path.to_string_lossy().into_owned()
+}
+
+#[test]
+fn scenario_writes_its_report() {
+    let dir = Dir::new("scenario");
+    let file = short_scenario(&dir);
+    let (code, out, err) = cli(&["layout", "scenario", &file]);
+    assert_eq!((code, err.as_str()), (0, ""), "{out}");
+    assert!(out.starts_with("scenario sym: passed\n"), "{out}");
+    assert!(out.contains("5 assumed (r_cold, r_th, c_th, t_melt, tempco)"));
+    assert!(dir.0.join("sym-report/report.md").is_file());
+    let other = dir.0.join("other");
+    let to = other.to_string_lossy();
+    let (code, _, _) = cli(&["layout", "scenario", "--out", &to, &file]);
+    assert_eq!(code, 0);
+    let read = |folder: &Path| fs::read(folder.join("log.csv")).expect("log.csv");
+    assert_eq!(read(&other), read(&dir.0.join("sym-report")));
+}
+
+#[test]
+fn scenario_errors() {
+    let hint = "Run 'lohuwika --help' for usage.\n";
+    for (args, msg) in [
+        (
+            vec!["layout", "scenario"],
+            "layout scenario needs a scenario file: lohuwika layout scenario <file.toml>",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "--out"],
+            "option --out needs a value",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "--steady"],
+            "unknown option '--steady'",
+        ),
+        (
+            vec!["layout", "scenario", "a.toml", "b.toml"],
+            "unexpected argument 'b.toml'",
+        ),
+    ] {
+        let (code, out, err) = cli(&args);
+        assert_eq!((code, out.as_str()), (2, ""), "{args:?}");
+        assert_eq!(err, format!("lohuwika: error: {msg}\n{hint}"), "{args:?}");
+    }
+    let dir = Dir::new("scenario-missing");
+    let file = dir.0.join("missing.toml").to_string_lossy().into_owned();
+    let (code, out, err) = cli(&["layout", "scenario", &file]);
+    assert_eq!((code, out.as_str()), (1, ""), "{err}");
+    assert!(
+        err.contains("E0705") && err.contains("missing.toml"),
+        "{err}"
+    );
+    assert!(!dir.0.join("missing-report").exists());
 }

@@ -4,7 +4,9 @@ Analyses the saved KiCad 10 board file (`.kicad_pcb`). No KiCad needed at run
 time, no KiCad code linked. Base of all layout tools; MCP wrapper later
 (LoHuWiKa#042). Tickets: LoHuWiKa#032 (core, `info`), LoHuWiKa#036 (`dc`), LoHuWiKa#046
 (`field`), LoHuWiKa#035 (`crossings`), LoHuWiKa#085 (`kelvin`), LoHuWiKa#033 (`loops`),
-LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`).
+LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`), LoHuWiKa#049
+(`hf`), LoHuWiKa#047 (`field --freq`), LoHuWiKa#080 (`peec`),
+LoHuWiKa#037 (`thermal`), LoHuWiKa#178 (`coil`), LoHuWiKa#039 (`scenario`).
 
 ## Command line
 
@@ -12,16 +14,21 @@ LoHuWiKa#034 (`decoupling`), LoHuWiKa#086 (`kelvin --dc`), LoHuWiKa#110 (`stray`
 lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
               [--json] [--detail full|summary] [--save-baseline] [--compare]
               [--loss-out <file>] [--png <file>] [--png-dir <dir>] [--view <file>]
-              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest] [--reference]
+              [--ref-net <net>] [--ipc-check [--delta-t <K>] [--strict]] [--suggest]
+              [--reference [--apply [--dry-run]]]
               [--nets <n1,n2,...>] [--sim <result.csv>] [--dc]
               [--assign <CAP:IC,...> [--save-config]] [--victims <n1,n2,...>]
-              [--freq <list>]
+              [--freq <list>] [--netlist <file>]
+              [--t-end <s>] [--steady] [--csv <file>] [--png-every <s>]
               [--reduce <order> --ports <plus>:<minus>,... [--fmax <Hz>] -o <model.cir>]
+lohuwika layout scenario <file.toml> [--out <dir>]
 ```
+
+`scenario` reads a file of its own instead of a board: [below](#scenario-fuses-in-parallel-lohuwika039).
 
 | Option | Meaning |
 |---|---|
-| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `hf` (049), `peec` (080) |
+| `<tool>` | `info` (032), `dc` (036), `field` (046), `crossings` (035), `kelvin` (085), `loops` (033), `decoupling` (034), `stray` (110), `hf` (049), `thermal` (037), `coil` (178), `peec` (080) |
 | `--config <file>` | config file. Default: `lohuwika-layout.toml` next to the board, if it exists |
 | `--group <name>` | only the entries of this config group |
 | `--json` | one JSON object (below) instead of text |
@@ -33,8 +40,8 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--ipc-check` | `dc` only: compare every track width with IPC-2221 ([below](#track-width-check---ipc-check)) |
 | `--delta-t <K>` | with `--ipc-check`: temperature rise, above 0, at most 100; default 10 |
 | `--strict` | with `--ipc-check`: exit 3 when there are findings |
-| `--png-dir <dir>` | `field` only: one image per copper layer |
-| `--view <file>` | `field` only: interactive HTML viewer |
+| `--png-dir <dir>` | `field`: one image per copper layer. `thermal`: folder for the images of `--png-every` |
+| `--view <file>` | `field`: interactive HTML viewer. `thermal`: the same with the temperature and a time slider |
 | `--ref-net <net>` | `field` only: net whose lowest voltage is 0 mV (wins over `[field] ref_net`) |
 | `--suggest` | `kelvin`: print config entries for the current shunts of the board instead of the check. `loops`: list the pads of `--nets` per part |
 | `--dc` | `kelvin` only: sense errors from the DC current distribution ([below](#sense-error---dc)) |
@@ -42,9 +49,16 @@ lohuwika layout <tool> <board.kicad_pcb> [--config <file>] [--group <name>]
 | `--sim <file>` | `loops` and `stray`: CSV of `lohuwika run` with the currents of the loops or inductors |
 | `--assign <CAP:IC,...>` | `decoupling` only: more entries for this run, for example `C5:U3,C6:U3`. An entry of the config for the same two parts wins. Not with `--group` |
 | `--reference` | `decoupling` only: compare the capacitors with the reference layout in the library part of the IC ([below](#hot-loops-and-reference-layout-lohuwika101)) |
+| `--apply` | with `--reference`: move the capacitors to the reference layout, in the KiCad that has the board open ([below](#apply-the-reference-layout---apply-lohuwika102)). Not with `--assign` |
+| `--dry-run` | with `--apply`: only say what would move. Needs no KiCad |
 | `--save-config` | with `--assign`: add these entries to the config file, or to a new `lohuwika-layout.toml` next to the board. A call that fails changes no file |
 | `--victims <n1,n2,...>` | `stray` only: the nets to look at, instead of those of the config |
-| `--freq <list>` | `hf` only, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)) |
+| `--freq <list>` | `hf`, needed: frequencies in Hz, a list `1e3,1e6` or `log:<from>:<to>:<per_decade>` ([below](#tool-hf-high-frequency-current-peec-lohuwika049)). `field`: adds return current, near field and EMC hotspots per frequency; also `default` ([below](#high-frequency---freq-lohuwika047)) |
+| `--t-end <s>` | `thermal` only: calculate the temperature over this time |
+| `--steady` | `thermal` only: calculate the final state; with `--t-end` after the run |
+| `--csv <file>` | `thermal` only: one row per time step |
+| `--png-every <s>` | `thermal` only, with `--t-end` and `--png-dir`: an image every so many seconds |
+| `--netlist <file>` | `coil` only: write one subcircuit per coil ([below](#netlist-file---netlist)) |
 | `--reduce <order>` | `peec` only, needed: number of current states of the reduced model, at least the number of ports, below the number of segments ([below](#tool-peec-reduced-model-of-the-board-network-prima-lohuwika080)) |
 | `--ports <plus>:<minus>,...` | `peec` only, needed: the ports, each two terminals (pad `REF.PAD` or name of a `[[dc_source]]` or `[[dc_sink]]`) |
 | `--fmax <Hz>` | `peec` only: upper frequency of the model, above 0; default 1e9 |
@@ -58,7 +72,7 @@ with `detail` `full` or `summary`.
 | Exit | When |
 |---|---|
 | 0 | run ok. Findings are not errors |
-| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1380, E1381), `dc` errors (E0900 to E0904), `field` errors (E0940 to E0942), `hf` errors (E0950 to E0952), `peec` errors (E1141 to E1145) |
+| 1 | input or config error (E0700 to E0703, E0705 to E0712, E0720, E0721, E0740 to E0743, E1320, E1321, E1325 to E1328, E1380, E1381), `dc` errors (E0900 to E0904), `coil` errors (E1480, E1481, E1484 to E1487), `field` errors (E0940 to E0944), `hf` errors (E0950 to E0952), `peec` errors (E1141 to E1145), `thermal` errors (E0901 to E0904, E0910 to E0912) |
 | 2 | `--compare` without baseline (E0704), an option of another tool (E0706), `--delta-t` out of range (E0960), `--reduce` not below the network size (E1140), or invalid command line |
 | 3 | findings with `--strict` |
 
@@ -72,7 +86,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --suggest does not work with --compare or --save-baseline` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --freq is an option of the tools hf and field, not '<tool>'`, `error E0706: hf needs --freq <list>`, `error E0706: --suggest does not work with --compare or --save-baseline`; exit 2, `thermal`: `--t-end, --steady, --csv and --png-every are options of the tool thermal, not '<tool>'`, `thermal needs --t-end <s> or --steady`, `<option> must be a number > 0`, `--png-every <s> and --png-dir <dir> need each other`, `--png-every needs --t-end <s>`; exit 2, `peec`: `--reduce, --ports, --fmax and -o are options of the tool peec, not '<tool>'`, `peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -87,13 +101,18 @@ Errors go to standard error, one line, exact text:
 | E0742 | `error E0742: kelvin --dc needs [[dc_source]] and [[dc_sink]] items in the config` (one of them is missing) |
 | E0743 | `error E0743: kelvin '<name>': no dc_element for shunt <ref>` (`--dc`: no element between two pads of the shunt) |
 | E0900 | `error E0900: no path from source '<name>' to any sink` (also when the config has no `[[dc_sink]]`) |
-| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers) |
+| E0901 | `error E0901: grid has <n> cells; raise grid_mm` (more than 50 million cells over all copper layers; `thermal`: 5 million). In `hf` the key is `peec_grid_mm` |
 | E0902 | `error E0902: solver did not converge (residual <r>)`; no output file is written |
-| E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper` |
-| E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`) |
+| E0903 | `dc` setup: `dc needs at least one [[dc_source]] in the config`, `'<name>' touches no copper (pad <REF.PAD>)` or `(area on <layer>)`, `'<a>' and '<b>' use the same copper`, `board has no copper layer`, `board has no copper`; `thermal`: `fixed_temperature '<name>' touches no cell of the board`, `'<a>' and '<b>' hold the same place`, `heat_source '<ref>' has no area on the board`, `no steady state: no heat leaves the board (...)`, `<save_every or --png-every> must not be below dt (<s> s)`, `<n> time steps; raise dt`, `<n> images; raise --png-every`, `the view needs <n> temperatures; raise save_every or grid_mm` |
+| E0904 | `error E0904: cannot write '<path>': <reason>` (`--loss-out`, `--png`; `thermal`: `--csv`, `--png-dir`, `--view`) |
+| E0910 | `error E0910: electro-thermal coupling did not converge at t = <s> s` (or `in the steady state`): 50 rounds were not enough. The CSV holds all steps before. `scenario`: `no time step fits the fuses at t = <s> s`, no step was short enough for the elements |
+| E0911 | `error E0911: temperature <T> °C at (<x>, <y>) mm; model not valid`: above 1000 °C. The CSV holds all steps before |
+| E0912 | `error E0912: dt must be > 0` |
 | E0940 | `error E0940: reference net '<net>' not found` |
 | E0941 | `error E0941: reference net '<net>' carries no current (no path to a sink)` |
 | E0942 | `error E0942: cannot write '<path>': <reason>` (`field`: `--view`, `--png-dir`) |
+| E0943 | `error E0943: near-field height must be > 0 mm above the copper` (`field --freq` with `[field] nearfield_mm` 0 or below; without `--freq` the value is not used) |
+| E0944 | `error E0944: no frequency given` (`field --freq` with an empty list) |
 | E0950 | `error E0950: PEEC matrix needs <n> GB (limit 4 GB); raise peec_grid_mm to at least <x> mm` (`hf`, before the matrices are made) |
 | E0951 | `error E0951: frequency must be >= 0 Hz` (`hf --freq`) |
 | E1140 | `error E1140: --reduce <order> not below network size <n>` (`peec`, exit 2; `<n>` = segments) |
@@ -106,8 +125,20 @@ Errors go to standard error, one line, exact text:
 | E0960 | `error E0960: --delta-t must be in (0, 100] K`, exit 2 |
 | E1320 | `error E1320: pad '<REF.PAD>' not found on the board`: a pin of `power_pins` |
 | E1321 | `error E1321: cannot use part file '<part>' of <ref>: <code>: <problem>`: the first error of the part file of an `[[ic]]` (`decoupling`) |
+| E1325 | `error E1325: board has unsaved changes in KiCad; save or close it first` (`--apply`). Nothing changed |
+| E1326 | `error E1326: cannot write backup '<file>': <reason>` (`--apply`). Nothing changed |
+| E1327 | `error E1327: --apply needs '<board>' open in KiCad: <reason>`. Nothing changed |
+| E1328 | `error E1328: cannot move <ref>: <reason>; <n> moved in KiCad, not saved: undo them there with Ctrl+Z` or `...; nothing was moved`, `error E1328: KiCad did not save the board: <reason>; the capacitors are moved there, the board before is in '<backup>'` (`--apply`). The board file is as before |
 | E1380 | `error E1380: net '<net>' not on the board` (`stray`: `--victims` or `[[sensitive]]`) |
 | E1381 | `error E1381: cannot use part file '<part>' of <ref>: <code>: <problem>` (`stray`: the first error of the part file) |
+| E1480 | `error E1480: coil '<name>': no copper path from <from> to <to>`: also when an end touches no copper |
+| E1481 | `error E1481: coil '<name>': <from> is on net '<a>', <to> on net '<b>'` |
+| E1484 | `error E1484: coil '<name>' has <n> conductor pieces (limit <m>); raise grid_mm`; with `parasitics=` in a netlist `net '<net>' has ...`, also `... and <p> parts (limit <m> as a product)` |
+| E1485 | `error E1485: coil '<name>': both ends touch the nets '<a>' and '<b>'; make the areas smaller` |
+| E1486 | `error E1486: coil '<name>': grid_mm <h> closes a gap of <w> mm in the copper on <layer> at (<x>, <y>); lower grid_mm` or `error E1486: coil '<name>': <end> holds no copper cell at grid_mm <h>; lower grid_mm or make the area larger` |
+| E1487 | `error E1487: cannot write '<path>': <reason>` or `error E1487: no coil to write to '<path>': no [[coil]] in the config` (`--netlist`) |
+| E1550 | `error E1550: parasitics: net '<net>' is not on the board`: only in a simulation with `parasitics=selected` or `full` |
+| E1551 | `error E1551: capacitance needs the stack-up of the board: <what> is missing`: only in a simulation with `parasitics=` and `[parasitics] capacitance` |
 
 KiCad 10 check: `(version n)` with `n >= 20250000`. KiCad 9.0 writes
 20241229, KiCad 10.0.8 writes 20260206.
@@ -231,6 +262,7 @@ Tool `field` (LoHuWiKa#046) uses the `dc` items above and:
 ref_net = "GND"             # 0 mV at the lowest voltage of this net; default: the first sink
 via_limit_a = 1.0           # A for a 0.3 mm drill, scaled with the drill; default 1.0
 neck_factor = 5.0           # neck: |J| above this times the median of the net; default 5
+nearfield_mm = 1.0          # --freq: height of the near-field plane above the top copper; default 1
 ```
 
 Tool `kelvin` (LoHuWiKa#085), one entry per shunt; `--suggest` writes them:
@@ -347,6 +379,45 @@ gap_height_mm = 0.0             # optional: height of the air gap above the boar
 [stray]                         # optional
 gap_factor = 3.0                # smallest distance of copper to an air gap, in gap widths; default 3
 outer_gap_mm = 10.0             # smallest distance of a victim to a gap in an outer leg; default 10
+```
+
+`lohuwika live` (LoHuWiKa#113, [live.md](live.md#live-layout-lohuwika-live)), one entry per element of the netlist
+that gets its value from the layout:
+
+```toml
+[[live.param]]
+element = "R7"                  # name in the netlist
+source = "dc:J1.1:U3.4"         # a resistor: ohm of the copper between two pads
+
+[[live.param]]
+element = "L2"
+source = "loop:hot loop"        # an inductor: inductance of the [[loop]] with this name
+```
+
+`dc:` calculates as the tool `dc` with the settings in `[dc]`, but without the `dc_source`, `dc_sink` and
+`dc_element` items. `loop:` takes `L_nH` along the copper, before the loop is routed the one through the pads.
+Another `source`, an element given twice or a missing `[[loop]]` is E0705, an unknown pad E0703. `lohuwika layout`
+checks these entries too, but does not use them.
+
+Tool `coil` (LoHuWiKa#178), one entry per coil. `[dc]` gives `grid_mm`, `plating_um` and `temperature_c`:
+
+```toml
+[[coil]]
+name = "ant"                    # letters, digits, _ and -; also the name in a netlist
+from = "L1.1"                   # a pad
+to = { layer = "B.Cu", from = [2, 16], to = [3, 17] }  # or an area
+use = ["tracks", "zones"]       # optional: which copper counts; default both. Pads and vias always count
+```
+
+Two names that differ only in case are an error (E0705): netlists take them as the same.
+
+`[parasitics]` (LoHuWiKa#360) is for simulations with `.board "<file>" parasitics=selected`
+([pcb-coils.md](pcb-coils.md#traces-parasitics)). The layout tools check the table, but do not use it:
+
+```toml
+[parasitics]
+nets = ["OUT", "/SW"]           # names as on the board; their traces get resistance and inductance
+capacitance = "off"             # "plane": also the capacitance to planes; "full": and between parallel traces
 ```
 
 ## JSON (`--json`)
@@ -644,6 +715,61 @@ vias, board outline. Same input gives byte-identical HTML.
   50 MB; raise grid_mm for a smaller file`, the file is still written.
 - Scripted checks (tests): `<file>#test=click:<layer>:<x>:<y>;...` writes the
   answers as JSON into `<pre id="test-out">`.
+
+### High frequency (`--freq`, LoHuWiKa#047)
+
+`lohuwika layout field <board> --freq <list> [--view <out.html>]`: the DC analysis above, plus per
+frequency the current of the PEEC model of [`hf`](#tool-hf-high-frequency-current-peec-lohuwika049)
+(same config, grid `peec_grid_mm`), the magnetic near field above the board and EMC hotspots. At DC
+the return current takes the path of least resistance; at high frequency it runs under the track.
+Gaps, slots and layer changes without a return via force large loops.
+
+- `--freq`: syntax of `hf` (E0951, E0952), or `default` for 1 kHz, 1 MHz, 10 MHz, 100 MHz. Empty
+  list (also only commas or spaces): E0944. Without `--freq` the tool is unchanged.
+- Errors of `hf` (E0950 size guard, E0902) pass through. Nothing is written before all frequencies
+  are solved.
+- Near field (R3): `|H|` in A/m on a plane `nearfield_mm` above the top surface of the first copper
+  layer, at every cell centre of the PEEC grid. Biot-Savart over all segments, each a filament on its
+  centre line (cell centre to cell centre; via barrels along z), closed formula of a finite straight
+  conductor, quasi-static; complex sum of the phasors, `|H| = sqrt(|Hx|² + |Hy|² + |Hz|²)` (peak
+  values, as the currents). Height 0 or below: E0943.
+- DC in the HF part is the `dc` solution on the PEEC grid (as `hf` at 0 Hz), so DC and a frequency
+  compare cell by cell.
+
+Hotspots per frequency (R4). "Carries current": at least 10 % of the largest port current
+(assumed). Samples every grid step along each track, at least 2 mm from its ends.
+
+| `kind` | When | Fields |
+|---|---|---|
+| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back within 2 mm of the centre line on the other layers. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `layer change` | A via barrel carries current, and no via of another net that spans the same layers is within 1 mm (centre to centre) | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
+| `near field` | Local maximum of `|H|` (above its 8 neighbours, not on the border, at least 1 % of the largest), at least 1 mm and 2 cells apart; at most 10, largest first | `h_a_m`, `x_mm`, `y_mm` |
+
+Reference layer of a track: the nearest other copper layer with copper under at least half of its
+samples. A track without one gets no `return path` or `slot crossing` entry. The current through
+the slice of one grid step at a sample is the sum of `J · t · h · thickness` over its cells (`t`:
+track direction); the return share is `−Re(I_back · conj(I_track)) / |I_track|²`.
+
+Results: key `hf` (units mA, A/mm², A/m, mm):
+
+| Key | Content |
+|---|---|
+| `hf.grid` | `peec_grid_mm`, `nx`, `ny`, `segments`, `unknowns`, `matrix_gb`, `inductance_condition`, as `hf` |
+| `hf.nearfield_height_mm` | height of the field plane |
+| `hf.frequencies[]` | in the order of `--freq`: `freq_hz`, `max_current_density_a_mm2`, `max_current_density_at` (`layer`, `x_mm`, `y_mm`), `max_h_a_m`, `max_h_at` (`x_mm`, `y_mm`), `hotspots` (table above, in its order) |
+
+Viewer (`--view`): a selector `view` with `potential (DC)` (the view above) and one entry per
+frequency, first frequency shown. In a frequency view, per cell: colour = phase (blue −90°, green 0°,
+red +90°), arrows = |J| in the direction of the current at that phase. The phase `φ = arg(Jx² +
+Jy²) / 2` is the one at which the real vector `Re(J·e^(−jφ))` is longest. Checkbox `DC` (R2): the DC
+view on the PEEC grid instead of the chosen frequency, same drawing. Checkbox `|H| near field`:
+colour = |H| over the largest |H| (blue, white, red). Circles mark the hotspots. Click: view, layer,
+position, |J|, phase, direction, |H|. Scripted checks: `#test=` also takes `view:<label>`
+(`potential` or a label like `10 MHz`), `dc:on|off`, `near:on|off`, `probe:<layer>:<x>:<y>`; the
+answers are in `hf.probes` of `<pre id="test-out">`. Data: per view `jx`, `jy`, `ph` (degrees), `hmap`
+(f32, base64), `state` per cell (−1 no copper, 0 no path to a sink, 1 free copper, 2 pad, via land or
+area). About 16 bytes per PEEC cell and view more. Same input gives byte-identical HTML and JSON (R5).
 
 `--png-dir <dir>`: `<dir>/<layer>.png` per copper layer (directory created;
 Henry 2026-12-09: `--png <file>` is a file in every tool):
@@ -946,6 +1072,199 @@ Warnings: `'<name>' uses both sides; area is the projection`,
 
 `--compare`: the values of the hot loops and both deviations lower is better.
 
+### Apply the reference layout: `--apply` (LoHuWiKa#102)
+
+```sh
+lohuwika layout decoupling board.kicad_pcb --reference --apply --dry-run
+lohuwika layout decoupling board.kicad_pcb --reference --apply
+```
+
+Moves every capacitor of a role to its reference position and rotation. Needs KiCad 10 with this board open and
+"Enable KiCad API" on. The IC never moves.
+
+1. KiCad gives a copy of its board. It has to be the same as the file, else E1325. A file that KiCad 10 has not
+   written itself also differs: save it in KiCad once.
+2. Copy of the file: `<board>.bak-YYYYMMDD-HHMMSS` next to it, time in UTC. Without it nothing moves (E1326).
+3. The capacitors move with the MCP tool [`pcb_move_item`](mcp.md): one undo step each, `Ctrl+Z` works.
+4. KiCad saves the board. The check runs again on the new file: its answer is the output.
+
+Nothing to move: no copy, no KiCad needed. Without an angle in the role the capacitor keeps its own.
+Socket and token as in `lohuwika-mcp`: `KICAD_API_SOCKET`, `KICAD_API_TOKEN`.
+
+| Finding | Message |
+|---|---|
+| `reference_apply_blocked` | `reference_apply_blocked: <ref>: <reason>`. This capacitor stays where it is |
+| `reroute_needed` | `reroute_needed: <ref>`: a track or a via ends at a pad of the moved capacitor. Tracks stay as they are |
+
+Reasons: `courtyard collision with <ref>`, `outside the board outline`, `on the other side of the board than the IC`,
+`the footprint is locked`, `the footprint has no UUID`, `it is the capacitor of <ic>:<role> too`.
+
+- **Collision:** the box of the courtyard in the footprint, turned with it; without a courtyard the box of the pads.
+  Counted where all capacitors are at the end. Two that want the same place: the first one of the board file gets it.
+- **Outline:** courtyard inside the outline, no cutout in it. A board without an outline is not checked.
+
+The last line of the text is `apply: <n> moved, <k> blocked, <d> deviations left`, with `--dry-run`
+`apply: <n> to move, <k> blocked, nothing changed (--dry-run)`. In JSON `results.apply`:
+
+| Key | Content |
+|---|---|
+| `dry_run` | `true`: nothing was moved |
+| `moves` | `name` (`<ic>:<role>`), `cap`, `from` and `to`, each with `x_mm`, `y_mm`, `rotation_deg` |
+| `blocked`, `deviations_left` | number of capacitors that stayed; number of `reference_deviation` findings |
+
+## Tool `thermal`: temperature over time (LoHuWiKa#037)
+
+```text
+lohuwika layout thermal board.kicad_pcb --t-end 300 --csv heat.csv --view heat.html
+lohuwika layout thermal board.kicad_pcb --steady
+```
+
+Heat from the current in the copper (`[[dc_source]]`, `[[dc_sink]]`, `[[dc_element]]` as in [`dc`](#tool-dc-dc-current-in-the-copper-lohuwika036))
+and from parts spreads over the board. Hot copper has more resistance, so the current moves to cooler
+copper; every time step repeats both until they fit. Without `[[dc_source]]` only the parts give heat.
+
+```toml
+[thermal]                       # optional, all keys too
+k_copper = 390.0                # W/(m·K)
+k_fr4_in_plane = 0.8            # W/(m·K), along the board
+k_fr4_through = 0.3             # W/(m·K), through the board; above 0
+cv_copper = 3.45e6              # heat capacity, J/(m³·K)
+cv_fr4 = 2.0e6                  # J/(m³·K)
+tempco = 0.00393                # copper resistance, 1/K at 20 °C; 0: the current does not move
+h = 10.0                        # convection on both sides, W/(m²·K)
+emissivity = 0.9                # radiation on both sides, 0 to 1
+ambient_c = 25.0                # °C
+start_c = 25.0                  # °C at t = 0; default: ambient
+dt = 0.1                        # time step, s
+save_every = 10.0               # s between two saved states (JSON, viewer); default: a tenth of the run
+png_range_c = [25.0, 80.0]      # colour scale of the images; default: lowest to highest of each image
+
+[[heat_source]]                 # loss of a part, spread over its area
+ref = "U1"
+power_w = 1.5
+
+[[fixed_temperature]]           # heat sink or screw
+name = "screw"
+pad = "H1.1"                    # or layer = "B.Cu" with from = [x, y] and to = [x, y]
+temperature_c = 40.0            # default: ambient
+```
+
+The material values are assumptions for usual FR4. The grid and `max_iterations` come from `[dc]`; `temperature_c`
+there is not used. An unknown part, pad or layer is E0703.
+
+### Model
+
+- One temperature per grid cell and copper layer, on the same grid as `dc`. FR4 is shared between the layers:
+  half of each gap belongs to the layer above it, half to the one below.
+- Conduction along the layers in copper and FR4, between the layers through FR4 and the barrels of the vias.
+- The front and the back give heat to the air: `h · (T − Ta) + emissivity · σ · (T⁴ − Ta⁴)`, in kelvin. Inner
+  layers and the edges of the board do not. Air flow and other boards near by are not in the model.
+- Cells outside of the board outline and in its cutouts are no board. When the outline is not closed the whole
+  grid counts, with a warning.
+- The area of a part is the box around its pads, on its side of the board. The loss of a `[[dc_element]]` goes
+  half into each of its two pads.
+- Time steps are implicit (backward Euler), so a long `dt` is stable but less exact: the error falls in
+  proportion to `dt`. Compare with half the step when the start of a curve matters.
+- The rounds of current and temperature end when no cell changes by 0.01 K or more; 50 rounds at most (E0910).
+
+Limits (E0901, E0903): 5 million cells, 10 million time steps, 10 000 images, 50 million temperatures in the viewer.
+
+### Results
+
+`--csv <file>`: the state at t = 0 and after every step; with `--steady` a last row with `t_s` = `inf`. The file grows
+while the run goes on and always ends with a complete row.
+
+| Column | Meaning |
+|---|---|
+| `t_s` | time |
+| `max_c`, `max_layer`, `max_x_mm`, `max_y_mm` | highest temperature and its cell |
+| `electrical_j`, `parts_j` | energy of this step from the ports and from `[[heat_source]]` |
+| `joule_j` | loss in the copper alone |
+| `stored_j`, `convection_j`, `radiation_j`, `fixed_j` | energy that the board stores, and that leaves it to the air and to fixed places |
+| `energy_error` | part of the input that is missing: \|in − stored − out\| / in |
+| `I(<name>)` | current of a port or `[[dc_element]]`, A |
+| `T(<REF.PAD>)`, `T(<REF>)` | mean temperature of a pad (copper cells of all layers) and of the area of a part, °C |
+
+The table can be the ambient temperature of a [fuse](../parts/fuses.md#ambient-temperature) (LoHuWiKa#038):
+`.stim XF1 t_ambient pwl file=heat.csv col=T(F1)`. A pad number with a comma needs quotes: `col="T(U1.1,2)"`.
+
+In the row `inf` the energies are those of one second. The input comes from the voltages and currents of the ports
+and from the config, stored and leaving energy from the temperatures: the balance is a check, not a
+result of the solver. It stays below 10⁻⁶.
+
+JSON `results`: `grid`, `ambient_c`, `dt_s`, `steps`, `coupling_rounds` (most of a step), `times` (saved states with
+`t_s`, `max_c`, `layer`, `x_mm`, `y_mm`; `t_s` null: steady state), `max_c` and `max_at` (highest of the whole run),
+`pads` and `parts` at the end (hottest first), `currents` (`current_a` at the end, `start_current_a`), `energy` (sum of the
+run in mJ, `error_ppb` the largest of a step), `steady_power` (mW), `images`. `--compare`: temperatures and
+`error_ppb` lower is better.
+
+`--png-every <s> --png-dir <dir>`: `thermal_0000.png` for t = 0, then one image each time; all copper layers one below
+the other, blue is cold, red is hot, grey is no board.
+
+`--view <file>`: the [viewer of `field`](#tool-field-current-flow-on-the-board-lohuwika046) with the temperature as colour
+(switch `temperature`) and a slider over the saved states. A click shows T of the point and of the part there.
+Arrows and voltages are those of the end. The file needs about 5 bytes more per cell and saved state. Scripted
+checks: `#test=time:<index>;click:...`.
+
+## Scenario: fuses in parallel (LoHuWiKa#039)
+
+```text
+lohuwika layout scenario examples/fuse-cascade/edge.toml [--out <dir>]
+```
+
+A constant current enters the board at one pad and goes through parallel fuses to the `[[dc_sink]]` of the layout
+config, until all fuses blew or the time is over. Example with three scenarios:
+[examples/fuse-cascade](../../examples/fuse-cascade/README.md).
+
+```toml
+title = "300 A through 10 fuses"  # optional
+board = "edge.kicad_pcb"        # paths start at the folder of this file
+config = "lohuwika-layout.toml" # [dc], [thermal], [[dc_sink]]; no [[dc_source]], no [[dc_element]]
+t_end = 600.0                   # s
+
+[source]
+pad = "J1.1"
+current_a = 300.0
+contact_ohm = 50e-6             # optional, default 0: its loss heats the part of the pad
+
+[fuses]
+part = "../../library/parts/protection/generic_fuse_blade_regular.toml"
+rating_a = 25
+refs = ["F1", "F2"]             # each between its pads 1 and 2
+ambient_from_board = true       # default. false: air (`ambient_c`) around the elements
+
+[expect]                        # optional: what makes the scenario pass
+blown = "all"                   # or "none"
+first = "F1"
+order_by_distance = true        # from [source] pad to the middle of the fuse; from the 3rd blow on direct neighbours may swap
+equal_within = 0.01             # each current against their mean, while all fuses are intact
+```
+
+**Model.** Current and heat as in [`thermal`](#tool-thermal-temperature-over-time-lohuwika037), solved together with one
+temperature per fuse element: `c_th·dT/dt = I²·R(T) − (T − T_pads)/r_th`, `R(T) = r_cold·(1 + tempco·(T − 25 °C))`, the
+same equations as the [fuse part](../parts/fuses.md). `T_pads` is the mean of its two pads. The electrical loss of a fuse
+goes half into each pad. An element at `t_melt` opens for ever (10⁹ Ω), at t = 0 too when it starts at
+or above it; after the last blow the run ends.
+
+**Time steps.** At most `dt` of `[thermal]`, at most 10 K more in an element, and shorter so that a step ends when an
+element melts (0 to 0.5 K above `t_melt`). In `edge` the first blow moves by 0.8 % with steps of 0.02 s and by 1.4 %
+with a grid of 1 mm. Fuses that melt in the same step get the same time, ordered by distance.
+
+**Report.** Folder `<name>-report` next to the scenario file, or `--out`:
+
+| File | Content |
+|---|---|
+| `report.md` | input, checks, blown fuses, temperatures over time, and for every fuse value whether it comes from a datasheet or is **assumed** |
+| `currents.svg`, `cascade.svg` | current of every fuse; all the time, and from the first blow on |
+| `blow_<NN>_<ref>.png`, `end.png` | temperature map at every blow and at the end, one colour scale |
+| `log.csv` | every step: `t_s`, `max_c`, `energy_error`, `I(<ref>)`, `T_element(<ref>)` (empty when blown), `T_pads(<ref>)`; after a blow a second row with the same time and the new currents, as long as a fuse is left |
+
+**Checks.** Always: sum of the fuse currents equals the source within 0.1 %, a blown fuse carries less than 10⁻⁶ A, energy
+balance of every step within 10⁻⁶. Then `[expect]`. Exit code 0: all passed; 3: one failed.
+
+**Errors.** Unreadable or wrong file E0705, unknown key E0702, unknown pad E0703, source or element in the config and a part that is no
+fuse E0903, rating E0920 and E0922. A board above 1000 °C is E0911: the report is written, says so and has the states before.
+
 ## Tool `stray`: stray field of inductors (LoHuWiKa#110)
 
 Estimates the voltage that the field of the inductors induces in sensitive tracks, and names bad spots.
@@ -997,10 +1316,11 @@ the amounts, as if all peaks came together. Assumptions:
 |---|---|
 | Core types | A point dipole `stray_dipole` in the middle of the body, axis `stray_axis` (default `z`). `stray_dipole` is taken without the field of the air gap and, for a toroid, without the return wire |
 | Toroid, `winding_return = "top"` | The winding is one turn around the ring at half height. The return runs back on top of the ring: a second, opposite dipole half of the body higher. `outside` or no value: nothing is cancelled |
+| Toroid with `winding_return_radius` | Two round turns at half height: the winding around the ring with the area `stray_dipole`, and the return wire with the opposite current at its own radius. `winding_return` (`top`, `outside`) then only names the place (LoHuWiKa#290) |
 | Air gap (`gap_position`, `gap_width_mm`, `l_vs_current`) | Magnetic circuit with a centre leg and a return over the outer legs. The turns follow from the inductance at 0 A. The core halves have the magnetic voltage that drops in the return path: nearly all ampere turns for `outer_leg`, only the part of the ferrite for `center_leg`. Outside this is a current around the body at half height. Assumed: relative permeability 2000, centre leg 20 % of the body area, field doubled by the ferrite surface |
 | PCB spiral | Its turns as rings from the geometry. `stray_dipole` and `ground_plane_distance` of the part are not used: the geometry and the board say it |
 | Plane | An ideal conductor: the image of the source below the plane. Only when one layer has copper under the whole part and along the track, without an opening longer than 3 mm (assumed). A track behind the plane (`between`) gets 0 |
-| Layers | evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness |
+| Layers | evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0 |
 
 Only the track itself counts, not its return way: the return is taken as far away, or as lying on the plane.
 
@@ -1010,13 +1330,121 @@ Only the track itself counts, not its return way: the return is taken as far awa
 |---|---|---|---|
 | gap in the outer leg against centre leg | 24 | 27 | yes |
 | spiral, reduction by a plane 1.6 mm below | 93 % | 92 % | yes |
-| unshielded drum against toroid, return on top | 80 | 28 | **no** |
-| unshielded drum against toroid, return outside | 80 | 5 | **no** |
-| toroid, return outside against on top | more than 10 | 5 | **no** |
 
-Open: LoHuWiKa#290. For the toroid the notes give no geometry. A return wire closer to the middle of the winding than assumed here
-gives a smaller field. The gap ratio is 21 to 35 for bodies of 6 to 12 mm and a permeability of 1500 to 3000.
+For the toroid the parts of `library/parts` are not those of the notes: there the ratio of the drum to the toroid is 28 (return on
+top) and 5 (outside), and outside against top is 5. With the parts and the geometry of the source
+([1](https://nearfieldnotes.com/notes/inductor-types-2/), [2](https://nearfieldnotes.com/notes/inductor-types/), a simulation, no
+measurement; LoHuWiKa#290) the ratios hold:
+
+| Ratio | Source | Model | Allowed |
+|---|---|---|---|
+| unshielded drum against toroid without a return wire | 79.5 | 64 | 40 to 160 |
+| toroid, return outside (2.46 mm) against on top (1.68 mm) | 24 | 14 | more than 10 |
+
+Geometry: drum 4.5 x 4.0 x 3.2 mm, toroid 7.8 x 5.2 x 1.8 mm with its long side along the track, track 10 mm long and 1 mm from the
+body, plane 0.2 mm below the track. The winding goes once around the ring at 1.76 mm. The dipole of the drum is that of the library
+drum. The source does not say how high the return wire lies: half height is an assumption. With the wire on top 0.9 mm higher and
+the short side to the track the ratio outside against top is 6.
 
 **Limits:** use it to compare two versions, not as an absolute value. No saturation, no field of the
 tracks and vias of the converter, no shielding by other parts, no losses in the plane. Close to a part the real
 field differs from a dipole.
+
+## Tool `coil`: inductance of copper (LoHuWiKa#178)
+
+Inductance and DC resistance of a coil, a loop or a straight piece, from its tracks and zones. For the use in a
+simulation: [pcb-coils.md](pcb-coils.md).
+
+```sh
+lohuwika layout coil board.kicad_pcb
+lohuwika layout coil board.kicad_pcb --json --config coils.toml
+lohuwika layout coil board.kicad_pcb --netlist coils.lib
+```
+
+| Key | Content |
+|---|---|
+| `coils` | one object per `[[coil]]`, in the order of the config |
+| `name` | its name |
+| `inductance_nh` | partial inductance from `from` to `to` |
+| `resistance_mohm` | DC resistance with the vias, at `temperature_c`; the value of the tool `dc` |
+| `track_length_mm`, `zone_area_mm2` | tracks and zone fills that carry current, whole pieces, also below the ends |
+| `vias` | vias that carry current |
+| `layers` | copper layers with current |
+| `pieces` | copper cells of its net |
+| `grid_mm`, `temperature_c` | the settings used |
+
+No `[[coil]]` in the config: warning `no [[coil]] in the config`, exit 0. `--compare`: all values `changed`,
+because no direction is better.
+
+**The ends** are ideal conductors, as in `dc`: the coil begins at the edge of the pad or area. Its value is that of the copper
+between them. The way outside of the board (wires, return) is not in it.
+
+**Warnings:**
+
+- `coil '<name>': copper of net '<net>' overlaps on <layer>; real inductance is lower`: a zone of another net lies over or
+  under the coil. Alternating current in the coil drives eddy currents there. The value does not contain them.
+- `coil '<name>': <n> % of the tracks run at an angle with fewer than 10 grid cells in their width; the resistance is too high; lower grid_mm`
+- Those of `dc`, for example `<n> zones are not filled; their outline is used (fill zones in KiCad)`.
+
+### Netlist file (`--netlist`)
+
+One `.subckt <name> p n` per coil with a resistor and an inductor; `p` is the end `from`. Use it with
+`.include` and `X1 a b <name>`, also in another SPICE program.
+
+### Model
+
+1. **Current:** the solver of [`dc`](#tool-dc-dc-current-in-the-copper-lohuwika036) spreads 1 A over the copper of the net
+   on a grid of `grid_mm`. So a zone and a track with the same copper have the same value.
+2. **Energy:** every cell face with current is a flat bar as thick as the layer. The sum of `I_i I_k M_ik` over all pairs is
+   twice the magnetic energy, so `L = 2 W / I²`. `M_ik` is the exact mean distance integral of two such bars
+   (Hoer and Love), or its series from 10 cells on. The directions count: a way back lowers the value. Via barrels are thin
+   vertical lines (Grover).
+3. Inside of pads and via lands between the ends the current takes the shortest spread way.
+
+**Accuracy**, 35 µm copper, against references that do not use this code (the last row: other equations, same formulas
+for the partial inductances):
+
+| Copper | Reference | Difference |
+|---|---|---|
+| straight, 99 x 1 mm, track or zone | formula of Ruehli and Grover, 113.97 nH | below 0.1 % |
+| the same, resistance | `l / (sigma w t)` | below 0.1 % |
+| square spiral, 14 turns, 9.5 to 30 mm | modified Wheeler, 4.69 µH | 1 % |
+| arc of 300 degrees, radius 15 mm, width 1 mm | Neumann sum over 8 filaments | below 2 % |
+| two bars back and forth, side by side or over a via | formulas of Grover | below 5 % (the ends are not in the formula) |
+| U of 28 mm, on one layer and over a via | reactance of the tool `hf` at 1 kHz, both without the half cells at the ends | below 0.1 % |
+
+**Difference to [`hf`](#tool-hf-high-frequency-current-peec-lohuwika049):** both use the same formulas for the partial
+inductances. `hf` solves `R + jωL` for each frequency, so it also shows how the current moves at high frequency, but with
+few cells. `coil` takes the current of `dc` and many more cells. Two differences at the ends and vias: `hf` counts the first
+and last bar from the centre of a cell inside of the end (half a cell more at each end), and it takes pads and via lands as
+ideal conductors, `coil` gives the current in them a way. Up to 3 % for a U of 28 mm on a grid of 0.5 mm.
+
+**Grid:**
+
+- The width of a track is a whole number of cells, as in `dc`. Choose `grid_mm` so that width and gap are multiples of it, with
+  at least 4 cells. Otherwise the resistance is off by up to one cell of the width (0.3 mm on 0.08 mm: -7 %) and
+  the inductance by about 1.5 %.
+- **Tracks at an angle and arcs** have steps on the grid: the resistance is too high. Tracks of 0.3 mm:
+
+  | Cells in the width | Resistance | Inductance |
+  |---|---|---|
+  | 4 | up to +41 % | up to +5 % |
+  | 6 | up to +13 % | up to +1.5 % |
+  | 10 | up to +8 % | up to +1 % |
+
+  Below 10 cells the tool warns when more than 5 % of the track length is affected.
+- When the grid closes a gap between two turns, the call stops with E1486. The tool `dc` does not check this.
+
+**Limits:**
+
+- Direct current. No skin effect and no proximity effect: the resistance rises and the inductance falls a
+  little with the frequency. At 35 µm the skin depth is as large as the copper is thick at about 3.5 MHz; at the edges
+  of wide tracks the effect begins earlier.
+- No capacitance between the windings, so no self-resonance.
+- No eddy currents in other copper, no ferrite cores, no coupling between coils in this tool; in a simulation:
+  [`coupling=on`](pcb-coils.md#coupling-of-the-coils-coupling).
+- Layers are evenly spaced over the board thickness, as in `dc`; 1.6 mm without a thickness above 0.
+- One net per coil. Net ties and coils of pad copper alone are not supported.
+- At most 150 000 copper cells (E1484) and 4 million grid cells around the coil (E0901). One coil with
+  45 000 cells takes 2.6 s, one with 148 000 cells 18 s and 114 MB (median of 5 runs, one core of a busy machine). A simulation
+  computes each coil in use once per call.

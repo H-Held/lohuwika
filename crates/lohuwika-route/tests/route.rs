@@ -436,6 +436,46 @@ fn nets_option_routes_only_the_listed_nets() {
     assert_eq!(nets.into_iter().collect::<Vec<_>>(), vec!["EN", "FB"]);
 }
 
+/// LoHuWiKa#382: holes of the board, with the smallest distance of two holes of new vias.
+fn ground_with_hole_distance(tag: &str, mm: f64) -> (i32, serde_json::Value, f64) {
+    let d = Dir::new(tag);
+    let board = d.copy("four.kicad_pcb");
+    d.write("lohuwika-layout.toml", PLANES);
+    let rules = format!(
+        "{{\"board\": {{\"design_settings\": {{\"rules\": {{\"min_hole_to_hole\": {mm}}}}}}}}}"
+    );
+    d.write("four.kicad_pro", &rules);
+    let mut o = Options::new(&board);
+    o.nets = Some(vec!["GND".into()]);
+    let r = route(&o).expect("route");
+    let text = fs::read_to_string(&r.out).expect("output");
+    let root = lohuwika_layout::sexpr::parse(&text).expect("parse");
+    let vias: Vec<_> = root.children("via").filter_map(|v| v.point("at")).collect();
+    let mut least = f64::INFINITY;
+    for (k, a) in vias.iter().enumerate() {
+        for b in &vias[k + 1..] {
+            least = least.min(lohuwika_layout::geom::dist(*a, *b) - 0.3);
+        }
+    }
+    (r.exit, r.json["nets_unrouted"].clone(), least)
+}
+
+/// The pads of GND at the lower edge are 6 mm apart.
+#[test]
+fn vias_of_one_net_keep_the_hole_distance() {
+    let (exit, unrouted, least) = ground_with_hole_distance("382-c1", 6.1);
+    assert_eq!((exit, unrouted), (EXIT_OK, serde_json::json!([])));
+    assert!((6.1..10.0).contains(&least), "{least}");
+}
+
+/// More than the size of the board: one via, and tracks from there to the other pads.
+#[test]
+fn a_hole_distance_larger_than_the_board_leaves_one_via() {
+    let (exit, unrouted, least) = ground_with_hole_distance("382-c3", 60.0);
+    assert_eq!((exit, unrouted), (EXIT_OK, serde_json::json!([])));
+    assert_eq!(least, f64::INFINITY);
+}
+
 #[test]
 fn c8_resume_with_the_state_of_another_board() {
     let d = Dir::new("c8");
@@ -468,6 +508,30 @@ fn c8_resume_with_the_state_of_another_board() {
             state.display()
         )
     );
+    // Another order of the nets (LoHuWiKa#108).
+    let config = d.write("lohuwika-layout.toml", "[route]\norder = [\"EN\"]\n");
+    o.grid = Options::new(&small).grid;
+    let e = route(&o).expect_err("order").to_string();
+    assert!(e.contains("made with other options"), "{e}");
+    fs::remove_file(&config).expect("rm");
+    // Other pairs, also when neither gets a coupled section.
+    let bus = d.copy("bus.kicad_pcb");
+    let pair = |nets: &str| {
+        let text = format!("[route.pairs]\nnets = [{nets}]\n");
+        d.write("lohuwika-layout.toml", &text);
+    };
+    let project =
+        "{\"net_settings\": {\"classes\": [{\"name\": \"Default\", \"diff_pair_gap\": 60}]}}";
+    d.write("bus.kicad_pro", project);
+    pair("[\"D0\", \"D1\"]");
+    let mut o = Options::new(&bus);
+    route(&o).expect("first pair");
+    o.resume = true;
+    route(&o).expect("same pair");
+    pair("[\"D2\", \"D3\"]");
+    let e = route(&o).expect_err("other pair").to_string();
+    assert!(e.contains("made with other options"), "{e}");
+    fs::remove_file(&config).expect("rm");
     // Missing state.
     fs::remove_file(&state).expect("rm");
     let mut o = Options::new(&small);

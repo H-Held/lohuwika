@@ -8,7 +8,8 @@
 
 use lohuwika_core::magnetics::InductorCurve;
 use lohuwika_core::sim::circuit::{
-    Circuit, GateDriver, LedCurve, LteMethod, Settings, SimResult, Waveform,
+    Circuit, DiodeParams, GateDriver, LedCurve, LteMethod, Method, Settings, SimResult, Waveform,
+    Winding,
 };
 
 /// The settings of `lohuwika run`.
@@ -284,4 +285,184 @@ fn gate_drivers_run_compiled_within_the_limit() {
     }
     let share = worst_by_index(&compiled, &general, &settings(true, 3e-5, 1e-7));
     assert!(share <= 1.0, "error {share} of the limit");
+}
+
+/// Square wave of `volts` with period 40 us at node `in`.
+fn square(volts: f64) -> Circuit {
+    let mut c = Circuit::new();
+    let wave = Waveform {
+        high: volts,
+        pulse: true,
+        rise: 2e-6,
+        fall: 2e-6,
+        on: 1.8e-5,
+        period: 4e-5,
+        ..Waveform::default()
+    };
+    c.voltage("in", "0", wave, "i(v1)").unwrap();
+    c
+}
+
+/// Linear: a resonant circuit and two coupled windings.
+fn transformer() -> Circuit {
+    let mut c = square(5.0);
+    c.resistor("in", "a", 10.0).unwrap();
+    c.capacitor("a", "0", 1e-7).unwrap();
+    let winding = |b, a, henries, probe| Winding {
+        a,
+        b,
+        henries,
+        probe,
+    };
+    let (one, two) = (
+        winding("0", "a", 1e-4, "i(l1)"),
+        winding("0", "s", 4e-4, "i(l2)"),
+    );
+    c.coupled_inductors(one, two, 0.9).unwrap();
+    c.resistor("s", "0", 200.0).unwrap();
+    c
+}
+
+/// Rectifier whose diodes store charge: a diode turns on inside a step.
+fn rectifier() -> Circuit {
+    let mut c = square(10.0);
+    let d = DiodeParams {
+        cjo: 1e-9,
+        tt: 1e-8,
+        ..DiodeParams::default()
+    };
+    c.resistor("in", "a", 5.0).unwrap();
+    c.diode_model("a", "out", &d).unwrap();
+    c.diode_model("0", "a", &d).unwrap();
+    c.capacitor("out", "0", 1e-6).unwrap();
+    c.resistor("out", "0", 100.0).unwrap();
+    c
+}
+
+/// A behavioural source that jumps at a threshold, into a resonant circuit.
+fn threshold() -> Circuit {
+    let mut c = square(1.0);
+    c.resistor("in", "a", 1e3).unwrap();
+    c.capacitor("a", "0", 5e-9).unwrap();
+    let jump = |v: &[f64]| if v[0] > 0.5 { 3.0 } else { 0.0 };
+    c.behavioural_voltage("b", "0", &["a"], Box::new(jump), None)
+        .unwrap();
+    // Damped: without it the ringing depends on the last digit of the step sizes.
+    c.resistor("b", "m", 30.0).unwrap();
+    c.inductor("m", "out", 1e-5, "i(l)").unwrap();
+    c.capacitor("out", "0", 1e-8).unwrap();
+    c
+}
+
+/// As [`worst_by_index`], but only for the rows of `got` that `want` also has, up to `apart` in
+/// time, and with the row nearest in value: a jump is placed between two rows at nearly the same
+/// time. The number of rows compared comes second.
+fn worst_at_common_times(
+    got: &SimResult,
+    want: &SimResult,
+    s: &Settings,
+    apart: f64,
+) -> (f64, u32) {
+    let (mut worst, mut compared) = (0.0_f64, 0);
+    let one = |r: &SimResult, k: usize| SimResult {
+        nodes: r.nodes.clone(),
+        currents: r.currents.clone(),
+        samples: vec![r.samples[k].clone()],
+        ..SimResult::default()
+    };
+    for (k, row) in got.samples.iter().enumerate() {
+        let from = (want.samples).partition_point(|x| x.time < row.time - apart);
+        let near = (from..want.samples.len())
+            .take_while(|&i| want.samples[i].time <= row.time + apart)
+            .map(|i| worst_by_index(&one(got, k), &one(want, i), s));
+        if let Some(best) = near.reduce(f64::min) {
+            worst = worst.max(best);
+            compared += 1;
+        }
+    }
+    (worst, compared)
+}
+
+/// LoHuWiKa#364 R4: Gear and fixed steps run on the compiled solver within the limit of 163 R3,
+/// on every way through the time loop: smooth steps, ramps into nonlinear nodes, a diode that
+/// turns on, a jump, switch events, bent flux.
+#[test]
+fn t364_gear_and_fixed_steps_run_compiled_within_the_limit() {
+    let circuits: [(&str, Circuit, u32); 6] = [
+        ("transformer", transformer(), 0),
+        ("rectifier", rectifier(), 0),
+        ("threshold", threshold(), 0),
+        ("saturating", saturating(), 0),
+        ("led strands", led_strands(2), 0),
+        ("gate drivers", gate_drivers(2), 36),
+    ];
+    let modes = [
+        (Method::BDF2, true),
+        (Method::BDF2, false),
+        (Method::Trapezoid, false),
+        (Method::BackwardEuler, false),
+    ];
+    for (name, c, events) in &circuits {
+        for (method, adaptive) in modes {
+            let mode = |compiled| Settings {
+                method,
+                adaptive,
+                ..settings(compiled, 9e-5, 5e-8)
+            };
+            let what = format!("{name}, {method:?}, adaptive {adaptive}");
+            let table = c
+                .run_table(&mode(true))
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert_eq!(table.fallback, None, "{what}");
+            let compiled = table.into_samples();
+            let general = c.run(&mode(false)).unwrap();
+            assert_eq!(compiled.switch_events, *events, "{what}");
+            assert_eq!(general.switch_events, *events, "{what}");
+            assert_eq!(compiled.notices, general.notices, "{what}");
+            let share = if *name == "threshold" {
+                let (share, rows) = worst_at_common_times(&compiled, &general, &mode(true), 1e-16);
+                assert!(rows > 100, "{what}: {rows} rows compared");
+                share
+            } else {
+                assert_eq!(compiled.samples.len(), general.samples.len(), "{what}");
+                worst_by_index(&compiled, &general, &mode(true))
+            };
+            assert!(share <= 1.0, "{what}: error {share} of the limit");
+        }
+    }
+}
+
+/// LoHuWiKa#364 R4: a fixed step above a fifth of the run gives the warning of the general solver.
+#[test]
+fn t364_a_coarse_fixed_step_warns() {
+    let c = transformer();
+    for max_step in [1e-6, 5e-6] {
+        let mode = |compiled| Settings {
+            adaptive: false,
+            ..settings(compiled, 1.2e-5, max_step)
+        };
+        let table = c.run_table(&mode(true)).unwrap();
+        assert_eq!(table.fallback, None);
+        let general = c.run(&mode(false)).unwrap();
+        assert_eq!(table.result.warning, general.warning);
+        assert_eq!(general.warning.contains("Coarse"), max_step > 2e-6);
+    }
+}
+
+/// Negative: a fixed step without a solution ends with the error of the general solver.
+#[test]
+fn t364_a_failed_fixed_step_keeps_its_error() {
+    let mut c = square(1.0);
+    // Never meets the interpolation of the ramp, also at the smallest step.
+    let wild = |v: &[f64]| lohuwika_math::sin(v[0] * 1e12);
+    c.behavioural_voltage("b", "0", &["in"], Box::new(wild), None)
+        .unwrap();
+    c.resistor("b", "0", 1e3).unwrap();
+    let mode = |compiled| Settings {
+        adaptive: false,
+        ..settings(compiled, 9e-5, 5e-8)
+    };
+    let errors = [true, false].map(|k| c.run_table(&mode(k)).err().map(|e| e.to_string()));
+    assert!(errors[0].is_some(), "no error");
+    assert_eq!(errors[0], errors[1]);
 }

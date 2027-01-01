@@ -9,7 +9,9 @@
 //! print!("{}", out.stdout);
 //! ```
 
+pub mod apply;
 pub mod board;
+pub mod coil;
 pub mod config;
 pub mod copper;
 pub mod crossings;
@@ -22,14 +24,19 @@ pub mod info;
 pub mod ipc2221;
 pub mod json;
 pub mod kelvin;
+pub mod live;
 pub mod loops;
 pub mod mech;
+pub mod nearfield;
+pub mod parasitics;
 pub mod peec;
 pub mod png;
 mod reference;
+pub mod scenario;
 pub mod sexpr;
 pub mod sha256;
 pub mod stray;
+pub mod thermal;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -38,7 +45,7 @@ use std::path::{Path, PathBuf};
 use json::{fmt4, J};
 
 /// Tools of `lohuwika layout`.
-pub const TOOLS: [&str; 10] = [
+pub const TOOLS: [&str; 12] = [
     "info",
     "dc",
     "field",
@@ -48,6 +55,8 @@ pub const TOOLS: [&str; 10] = [
     "decoupling",
     "stray",
     "hf",
+    "thermal",
+    "coil",
     "peec",
 ];
 /// Entries kept per list with `--detail summary`.
@@ -143,9 +152,10 @@ pub struct Options {
     pub loss_out: Option<PathBuf>,
     /// `dc`: current density image (`--png <file>`).
     pub png: Option<PathBuf>,
-    /// `field`: directory of one image per copper layer (`--png-dir <dir>`).
+    /// `field`: directory of one image per copper layer (`--png-dir <dir>`). `thermal`: of the images
+    /// of [`Options::png_every`].
     pub png_dir: Option<PathBuf>,
-    /// `field`: interactive HTML viewer (`--view`, LoHuWiKa#046).
+    /// `field`, `thermal`: interactive HTML viewer (`--view`, LoHuWiKa#046).
     pub view: Option<PathBuf>,
     /// `field`: reference net of the potential (`--ref-net`).
     pub ref_net: Option<String>,
@@ -166,13 +176,26 @@ pub struct Options {
     /// `decoupling`: compare with the reference layout of the library part (`--reference`,
     /// LoHuWiKa#101).
     pub reference: bool,
+    /// `decoupling --reference`: what `--apply` did or would do, for the answer (LoHuWiKa#102). The board
+    /// file already has it.
+    pub apply: Option<apply::Plan>,
     /// `decoupling`: write the entries of [`Options::assign`] into the config file
     /// (`--save-config`).
     pub save_config: bool,
     /// `stray`: nets to look at instead of those of the config (`--victims`, LoHuWiKa#110).
     pub victims: Vec<String>,
-    /// `hf`: frequencies of `--freq` as given (LoHuWiKa#049).
+    /// `hf`, `field`: frequencies of `--freq` as given (LoHuWiKa#049, LoHuWiKa#047).
     pub freq: Option<String>,
+    /// `thermal`: length of the run in s (`--t-end`, LoHuWiKa#037).
+    pub t_end: Option<f64>,
+    /// `thermal`: calculate the steady state (`--steady`).
+    pub steady: bool,
+    /// `thermal`: one row per time step (`--csv`).
+    pub csv: Option<PathBuf>,
+    /// `thermal`: an image every so many seconds (`--png-every`).
+    pub png_every: Option<f64>,
+    /// `coil`: file with one subcircuit per coil (`--netlist`, LoHuWiKa#178).
+    pub netlist: Option<PathBuf>,
     /// `peec`: `--reduce <order>`, `--ports <list>`, `--fmax <hz>` as given and `-o <file>`
     /// (LoHuWiKa#080).
     pub reduce: Option<String>,
@@ -206,9 +229,15 @@ impl Options {
             sim: None,
             assign: None,
             reference: false,
+            apply: None,
             save_config: false,
             victims: Vec::new(),
             freq: None,
+            t_end: None,
+            steady: false,
+            csv: None,
+            png_every: None,
+            netlist: None,
             reduce: None,
             ports: None,
             fmax: None,
@@ -300,13 +329,40 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 .to_owned(),
         ));
     }
-    if opts.tool != "field" && opts.png_dir.is_some() {
+    let heat = opts.tool == "thermal";
+    if !heat && opts.png_every.or(opts.t_end).is_some()
+        || !heat && (opts.steady || opts.csv.is_some())
+    {
+        return Err(usage(format!(
+            "--t-end, --steady, --csv and --png-every are options of the tool thermal, not '{}'",
+            opts.tool
+        )));
+    }
+    if heat {
+        for (name, value) in [("--t-end", opts.t_end), ("--png-every", opts.png_every)] {
+            if value.is_some_and(|v| !(v.is_finite() && v > 0.0)) {
+                return Err(usage(format!("{name} must be a number > 0")));
+            }
+        }
+        if opts.t_end.is_none() && !opts.steady {
+            return Err(usage("thermal needs --t-end <s> or --steady".to_owned()));
+        }
+        if opts.png_every.is_some() != opts.png_dir.is_some() {
+            return Err(usage(
+                "--png-every <s> and --png-dir <dir> need each other".to_owned(),
+            ));
+        }
+        if opts.png_every.is_some() && opts.t_end.is_none() {
+            return Err(usage("--png-every needs --t-end <s>".to_owned()));
+        }
+    }
+    if opts.tool != "field" && !heat && opts.png_dir.is_some() {
         return Err(usage(format!(
             "--png-dir is an option of the tool field, not '{}'",
             opts.tool
         )));
     }
-    if opts.tool != "field" && (opts.view.is_some() || opts.ref_net.is_some()) {
+    if opts.tool != "field" && (opts.view.is_some() && !heat || opts.ref_net.is_some()) {
         return Err(usage(format!(
             "--view and --ref-net are options of the tool field, not '{}'",
             opts.tool
@@ -361,14 +417,20 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             opts.tool
         )));
     }
-    if opts.tool != "hf" && opts.freq.is_some() {
+    if !["hf", "field"].contains(&opts.tool.as_str()) && opts.freq.is_some() {
         return Err(usage(format!(
-            "--freq is an option of the tool hf, not '{}'",
+            "--freq is an option of the tools hf and field, not '{}'",
             opts.tool
         )));
     }
     if opts.tool == "hf" && opts.freq.is_none() {
         return Err(usage("hf needs --freq <list>".to_owned()));
+    }
+    if opts.tool != "coil" && opts.netlist.is_some() {
+        return Err(usage(format!(
+            "--netlist is an option of the tool coil, not '{}'",
+            opts.tool
+        )));
     }
     let peec_opts = [&opts.reduce, &opts.ports, &opts.fmax];
     let any_peec = peec_opts.iter().any(|o| o.is_some()) || opts.out.is_some();
@@ -456,6 +518,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 opts.ref_net.as_deref(),
                 opts.view.as_deref(),
                 opts.png_dir.as_deref(),
+                opts.freq.as_deref(),
             )?,
             field::direction,
         ),
@@ -497,22 +560,17 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
                 loops::direction,
             )
         }
-        "decoupling" => {
-            let group = opts.group.as_deref();
-            let list = cfg.decoupling_for(group)?;
-            let hot = cfg.hot_loops_for(group)?;
-            let mut out = decoupling::run(&board, &list, &cfg.decoupling_rules)?;
-            if !hot.is_empty() {
-                if list.is_empty() {
-                    // Only the hint that the config has no entries.
-                    out.warnings.clear();
+        "decoupling" => (
+            {
+                let group = opts.group.as_deref();
+                let mut out = decoupling_all(&board, &cfg, group, opts.reference)?;
+                if let Some(plan) = &opts.apply {
+                    plan.add(&mut out);
                 }
-                hot_loop::add(&board, &hot, &cfg.hot_loop_rules, &mut out)?;
-            }
-            let entries = (&list[..], group.is_some());
-            reference::add(&board, &cfg, entries, opts.reference, &mut out)?;
-            (out, decoupling::direction)
-        }
+                out
+            },
+            decoupling::direction,
+        ),
         "stray" => {
             let list = cfg.inductors_for(opts.group.as_deref())?;
             let all = opts.group.is_none();
@@ -526,6 +584,27 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
             peec::run(&board, &cfg, opts.freq.as_deref().unwrap_or_default())?,
             peec::direction,
         ),
+        "thermal" => {
+            let root = sexpr::parse(&String::from_utf8_lossy(&bytes))
+                .map_err(|e| LayoutError::input("E0701", e))?;
+            let request = thermal::Request {
+                t_end: opts.t_end,
+                steady: opts.steady,
+                csv: opts.csv.as_deref(),
+                png: opts.png_every.zip(opts.png_dir.as_deref()),
+                view: opts.view.as_deref(),
+            };
+            (
+                thermal::run(&board, &root, &cfg, &request)?,
+                thermal::direction,
+            )
+        }
+        "coil" => {
+            let list = cfg.coils_for(opts.group.as_deref())?;
+            let name = file_name(&opts.board);
+            let netlist = opts.netlist.as_deref().map(|p| (p, name.as_str()));
+            (coil::run(&board, &list, &cfg.dc, netlist)?, coil::direction)
+        }
         "peec" => {
             let req = peec::prima::Request {
                 order: opts.reduce.as_deref().unwrap_or_default(),
@@ -626,6 +705,7 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
         );
     }
 
+    let applied = opts.apply.as_ref().map(|p| p.summary(&out.findings));
     let mut findings = out.findings;
     let exit = if opts.strict && !findings.is_empty() {
         EXIT_FINDINGS
@@ -670,13 +750,36 @@ pub fn run(opts: &Options) -> Result<Outcome, LayoutError> {
     let stdout = if opts.json {
         doc.to_text()
     } else {
-        text_report(&doc)
+        let line = applied.map_or_else(String::new, |line| format!("{line}\n"));
+        text_report(&doc) + &line
     };
     Ok(Outcome {
         stdout,
         warnings,
         exit,
     })
+}
+
+/// Tool `decoupling`: capacitors, hot loops and the reference layouts.
+fn decoupling_all(
+    board: &board::Board,
+    cfg: &config::Config,
+    group: Option<&str>,
+    reference: bool,
+) -> Result<ToolOutput, LayoutError> {
+    let list = cfg.decoupling_for(group)?;
+    let hot = cfg.hot_loops_for(group)?;
+    let mut out = decoupling::run(board, &list, &cfg.decoupling_rules)?;
+    if !hot.is_empty() {
+        if list.is_empty() {
+            // Only the hint that the config has no entries.
+            out.warnings.clear();
+        }
+        hot_loop::add(board, &hot, &cfg.hot_loop_rules, &mut out)?;
+    }
+    let entries = (&list[..], group.is_some());
+    reference::add(board, cfg, entries, reference, &mut out)?;
+    Ok(out)
 }
 
 /// Keep the first [`SUMMARY_ENTRIES`]; true if something was cut.

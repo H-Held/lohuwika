@@ -73,6 +73,20 @@ R2.1 (29.175, 10), R2.2 (30.825, 10).
 15 footprints R1 to R15 (0603) at x = 5 + 3k, y = 10; 30 pads, none with a
 net; Edge.Cuts rectangle 50 x 20 mm; no tracks, vias, zones.
 
+## line, slot_cross, slot_plain, return_detour, layer_change, layer_change_gnd (LoHuWiKa#047)
+
+Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened in KiCad. Own pads
+`own:Pad`, 35 um copper.
+
+| File | Content |
+|---|---|
+| `line` | track LINE 0.5 mm wide on F.Cu, (5, 9.75) to (25, 9.75); board 30 x 20 mm, 1.6 mm; no other copper |
+| `slot_cross` | track SIG 1 mm on F.Cu, (2.5, 7.5) to (21.5, 7.5); GND plane on B.Cu (1, 1) to (23, 13) with a slot x = 11 to 13, y = 3 to 12; pads J1, J2 (SIG, F.Cu) and J3, J4 (GND, B.Cu) at the track ends; board 24 x 14 mm, 0.4 mm |
+| `slot_plain` | `slot_cross` without the slot |
+| `return_detour` | U-shaped track SIG 1 mm on F.Cu: (2.5, 12.5) up to (2.5, 3.5), to (19.5, 3.5), down to (19.5, 12.5); full GND plane on B.Cu (1, 1) to (21, 15); pads as `slot_cross` at the two ends; board 22 x 16 mm, 0.4 mm |
+| `layer_change` | track SIG 0.5 mm from J1 (2.25, 5.25) on F.Cu to a via (10.25, 5.25), size 0.5, drill 0.25, then on B.Cu to J2 (18.25, 5.25); board 20 x 10 mm, 1.6 mm |
+| `layer_change_gnd` | `layer_change` plus a GND via (10.25, 5.75), size 0.4, drill 0.2: 0.5 mm from the signal via, centre to centre |
+
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 
 Built by `python3 make_fixtures.py strip fan_sym fan_asym`. One net each, own
@@ -135,6 +149,21 @@ Own drawings, not the layout of a manufacturer. All pads are 1 x 1 mm on the fro
   ground track. L1 (23, 12) to (33, 12), C2 (33, 20) to (33, 23). Tracks 1 mm. Output loop
   10 x 11 mm less a triangle of 4 x 6 mm: 98 mm².
 
+## coil (LoHuWiKa#178)
+
+Written by `python3 make_coil.py` as text, each with its config `<board>.toml`; not opened in KiCad (not
+available on that machine). Copper 35 µm, thickness 1.6 mm. The script also writes the board of
+`examples/pcb-coil`.
+
+| Board | Content |
+|---|---|
+| `coil_straight_track` | one track 100 x 1 mm; coil `bar` with 99 mm between its two areas |
+| `coil_straight_zone` | the same copper as a filled zone, no track |
+| `coil_hairpin` | two such tracks, 1 mm of space between them, joined at one end; coil `pair` |
+| `coil_two_layer` | 40 mm on the front, a via, 40 mm back on the other side; coil `fold` |
+| `coil_spiral` | square spiral, 14 turns, 9.5 to 30 mm, track 0.4 mm, way back over a via on `B.Cu`; coil `ant` |
+| `coil_spiral_ground` | the same with a ground zone on `B.Cu` below a part of the turns |
+
 ## bar, two_bars, return_paths, peec_overlap, peec_large (LoHuWiKa#049)
 
 Written by `python3 make_peec.py` as text; not opened in KiCad. Zones are filled rectangles, so the
@@ -161,3 +190,15 @@ Written by `python3 make_prima.py` (uses `make_peec.py`); not opened in KiCad. B
 to (16, 13): return path under the track and a wide one beside it. Pads 1 x 1 mm: J1.1 (4.5, 5.5)
 F.Cu, J2.1 (4.5, 5.5) B.Cu, J3.1 (10.5, 5.5) F.Cu. With `peec_grid_mm = 1.0` and ports
 `J1.1:J2.1,J3.1:J2.1`: 126 segments, 83 node voltages.
+
+## fin (LoHuWiKa#037)
+
+Written by `python3 make_thermal.py` as text; not opened in KiCad (not available on that machine).
+Copper strip 100 x 10 mm on the front, 70 um, on a board of the same size, 1.6 mm. R1 (1 x 10 mm) at the left
+end is the heater, TP1 the same at the right end. No copper on the back.
+
+## coupled_traces.csv (LoHuWiKa#361)
+
+Written by `python3 make_coupled_traces.py > coupled_traces.csv` (standard library only): capacitance of two parallel traces over a
+plane by boundary elements, a method that the program does not use. `--check` compares one trace with Hammerstad and Jensen (0.1 % below) and shows a
+coarser mesh (within 0.5 %).
