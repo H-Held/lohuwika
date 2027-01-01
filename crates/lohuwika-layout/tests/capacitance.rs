@@ -524,3 +524,110 @@ fn a_plane_may_have_two_zones() {
     let whole = good(&two(0.2, 4.5), &(line + &plane("B.Cu", ALL)), "plane");
     assert_eq!(between(&p, "a", "0"), between(&whole, "a", "0"));
 }
+
+/// A core over and a prepreg under inner copper are the mirror image of a prepreg over and a core
+/// under it: the prepreg flows around the copper, the core does not.
+#[test]
+fn the_prepreg_flows_around_inner_copper() {
+    let layer = |k: usize, kind: &str, epsilon: f64| {
+        dielectric(k, 0.2, epsilon).replace("\"core\"", &format!("\"{kind}\""))
+    };
+    let items =
+        trace("A", "In1.Cu", 20.0, 0.2, ["J1", "J2"]) + &plane("F.Cu", ALL) + &plane("B.Cu", ALL);
+    let c = |over: String, under: String| {
+        let outer = copper("F.Cu", 0.035) + &over + &copper("In1.Cu", 0.07) + &under;
+        between(
+            &good(&(outer + &copper("B.Cu", 0.035)), &items, "plane"),
+            "a",
+            "0",
+        )
+    };
+    let soft_under = c(layer(1, "core", 3.0), layer(2, "prepreg", 6.0));
+    let soft_over = c(layer(1, "prepreg", 6.0), layer(2, "core", 3.0));
+    close(soft_under, soft_over, 1e-6);
+    // Permittivity 3 beside the copper instead of 6.
+    let other = c(layer(1, "prepreg", 3.0), layer(2, "core", 6.0));
+    assert!(other < 0.97 * soft_under, "{other} and {soft_under}");
+}
+
+/// A half circle has the capacitance per length of a straight track, and without a plane it is one place.
+#[test]
+fn an_arc_counts_by_its_length() {
+    let pads = trace("A", "F.Cu", 20.0, 0.3, ["J1", "J2"]);
+    let pads = pads
+        .lines()
+        .filter(|l| !l.starts_with("(segment"))
+        .collect::<String>();
+    let arc =
+        "(arc (start 10 20) (mid 20 10) (end 30 20) (width 0.3) (layer \"F.Cu\") (net \"A\"))";
+    let items = pads + arc;
+    let p = good(
+        &two(0.2, 4.5),
+        &(items.clone() + &plane("B.Cu", ALL)),
+        "plane",
+    );
+    let straight = trace("A", "F.Cu", 20.0, 0.3, ["J1", "J2"]) + &plane("B.Cu", ALL);
+    let q = good(&two(0.2, 4.5), &straight, "plane");
+    let want = between(&q, "a", "0") * PI / 2.0;
+    close(between(&p, "a", "0"), want, 0.005);
+    let bare = good(&two(0.2, 4.5), &items, "plane").table();
+    let text = "no plane over or under 31.4";
+    assert!(
+        bare.contains(text) && bare.contains("F.Cu (10.00, 20.00) to (30.00, 20.00)"),
+        "{bare}"
+    );
+}
+
+/// Five holes in the plane: four places and how many more.
+#[test]
+fn many_places_without_a_plane_are_cut_short() {
+    let mut items = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"]);
+    for k in 0..6 {
+        let x = 10.0 + 4.0 * f64::from(k);
+        items += &plane("B.Cu", (x - 1.0, x + 1.0));
+    }
+    let table = good(&two(0.2, 4.5), &items, "plane").table();
+    assert!(table.contains("; 1 more"), "{table}");
+    assert_eq!(table.matches("F.Cu (").count(), 4, "{table}");
+}
+
+#[test]
+fn a_plane_without_a_net_is_named() {
+    let items = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"])
+        + &plane("B.Cu", ALL).replace("(net \"GND\") ", "");
+    let p = good(&two(0.2, 4.5), &items, "plane");
+    assert!(p.capacitance.all.is_empty());
+    let text = "parasitics: a plane without a net is no node of the netlist; the capacitance to it is left out";
+    assert!(p.warnings().iter().any(|w| w == text), "{:?}", p.warnings());
+}
+
+/// `parasitics=selected`: a neighbour that is not selected is one node.
+#[test]
+fn a_neighbour_that_is_not_selected_is_one_node() {
+    let items = trace("A", "F.Cu", 20.0, 0.2, ["J1", "J2"])
+        + &trace("B", "F.Cu", 20.4, 0.2, ["J3", "J4"])
+        + &plane("B.Cu", ALL);
+    let both = between(&good(&two(0.2, 4.5), &items, "full"), "a", "b");
+    let config = "nets = [\"A\"]\ncapacitance = \"full\"";
+    let (_dir, board) = read(&two(0.2, 4.5), &items, config);
+    let pin = |p: &str| Pin {
+        element: p.to_owned(),
+        number: 1,
+        sense: false,
+    };
+    let net = |net: &str, pins: &[&str]| Wanted {
+        net: net.to_owned(),
+        pins: pins.iter().map(|p| pin(p)).collect(),
+    };
+    let nets = [
+        net("a", &["xj1", "xj2"]),
+        net("0", &[]),
+        net("b", &["xj3", "xj4"]),
+    ];
+    let p = find(&board, Choice::Selected, &nets, &[]).expect("parasitics");
+    close(between(&p, "a", "b"), both, 1e-3);
+    let of_b = |n: &(String, usize)| n.0 == "b";
+    let all = p.capacitance.all.iter();
+    assert!(all.filter(|c| of_b(&c.b)).all(|c| c.b.1 == 0));
+    assert_eq!(between(&p, "b", "0"), 0.0, "only the selected net");
+}

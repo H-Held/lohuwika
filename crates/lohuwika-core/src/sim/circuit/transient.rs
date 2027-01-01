@@ -1937,21 +1937,7 @@ fn setup<'a>(circuit: &'a Circuit, cfg: &'a Settings) -> Result<Setup<'a>> {
         state.x3[node_id - 1] = volts;
     }
     state.charge_junctions(&c.junctions);
-    let linear = !c.devices.iter().any(|d| {
-        d.curve.is_some()
-            || matches!(
-                d.kind(),
-                Kind::D
-                    | Kind::Nmos
-                    | Kind::Npn
-                    | Kind::Pnp
-                    | Kind::Pmos
-                    | Kind::Led
-                    | Kind::Bi
-                    | Kind::Bv
-                    | Kind::Charge
-            )
-    });
+    let linear = is_linear(c);
     let backend = match cfg.linear_backend {
         LinearBackend::Auto if !cfg.prefer_sparse => LinearBackend::Dense,
         other => other,
@@ -2352,6 +2338,36 @@ pub(super) struct JumpBuf {
     mid: Vec<f64>,
 }
 
+/// No device has a current that bends with the voltage.
+pub(super) fn is_linear(c: &Circuit) -> bool {
+    !c.devices.iter().any(|d| {
+        d.curve.is_some()
+            || matches!(
+                d.kind(),
+                Kind::D
+                    | Kind::Nmos
+                    | Kind::Npn
+                    | Kind::Pnp
+                    | Kind::Pmos
+                    | Kind::Led
+                    | Kind::Bi
+                    | Kind::Bv
+                    | Kind::Charge
+            )
+    })
+}
+
+/// Adds the warning about fixed steps that are long for the run.
+pub(super) fn warn_coarse(cfg: &Settings, result: &mut SimResult) {
+    if cfg.adaptive || cfg.max_step <= cfg.stop / 5.0 {
+        return;
+    }
+    if !result.warning.is_empty() {
+        result.warning.push('\n');
+    }
+    result.warning.push_str(COARSE_STEP);
+}
+
 /// A behavioural source jumped inside the step from `before` to `after` (LoHuWiKa#119):
 /// its value at the middle of the step (controls interpolated) equals the value at one
 /// end, the two ends differ.
@@ -2631,12 +2647,7 @@ impl<'a> Run<'a> {
         if solve && find_operating_point(&mut engine, &mut state, &mut result)?.is_err() {
             result.warning = NO_OPERATING_POINT.into();
         }
-        if !cfg.adaptive && cfg.max_step > cfg.stop / 5.0 {
-            if !result.warning.is_empty() {
-                result.warning.push('\n');
-            }
-            result.warning.push_str(COARSE_STEP);
-        }
+        warn_coarse(cfg, &mut result);
         engine.remember(&state, true);
         engine.serve(&mut state, &mut result);
         record(circuit, &branch, &state, &mut result, rows.as_mut());
@@ -3225,7 +3236,7 @@ impl<'a> Run<'a> {
                         let tsw = engine.crossing(state, next);
                         if tsw < next.t
                             && next.t - tsw > 1e-3 * dt
-                            && tsw - state.t > cfg.max_step * 1e-9
+                            && tsw - state.t > cfg.max_step * FIXED_MIN_STEP
                         {
                             dt = (tsw - state.t) * (1.0 + 1e-6);
                             continue;

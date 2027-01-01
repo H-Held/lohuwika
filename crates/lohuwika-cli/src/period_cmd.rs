@@ -95,7 +95,8 @@ fn g(v: f64) -> String {
     text
 }
 
-/// Reasons that hold for the whole run, whether a pattern was found or not.
+/// Reasons that hold for the whole run, whether a pattern was found or not. The same texts as in `sim/circuit/table.rs`
+/// of `lohuwika-core`.
 fn never(why: &str) -> bool {
     [
         "the general solver runs this circuit",
