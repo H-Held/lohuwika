@@ -16,6 +16,7 @@
 | 044 | Golden test on Linux: strict list of the 4 known deviations until LoHuWiKa#009 | done | 2026-12-08 | dev | [SUMMARY](044-golden-linux-expected/SUMMARY.md) |
 | 005 | Own maths library, same bits and equally fast on Windows and Linux | done | 2026-12-08 | dev (with 009) | [SUMMARY](005-math-library/SUMMARY.md) |
 | 009 | Engine uses own maths library, new golden data from C++ with the same maths | done | 2026-12-08 | ticket/005-math-library, then dev | [SUMMARY](009-math-engine-switch/SUMMARY.md) |
+| 047 | EMC: high-frequency return current paths and near field in the viewer | done | 2027-01-01 | dev | [SUMMARY](047-hf-return-current-emc/SUMMARY.md) |
 | 048 | Cleanup after 001 to 007 | done | 2026-12-08 | dev | [SUMMARY](048-cleanup/SUMMARY.md) |
 | 045 | Trace log for tool calls and runs (`lohuwika-trace`) | done | 2026-12-09 | dev | [SUMMARY](045-trace-log/SUMMARY.md) |
 | 032 | Layout analysis core: read `.kicad_pcb`, config file, baseline compare | done | 2026-12-09 | dev | [SUMMARY](032-layout-analysis-core/SUMMARY.md) |
@@ -23,6 +24,7 @@
 | 046 | Current flow on the board as vector field, interactive viewer | done | 2026-12-09 | dev | [SUMMARY](046-current-field-viewer/SUMMARY.md) |
 | 054 | Measurements with limits, PASS/FAIL for CI | done | 2026-12-09 | dev | [SUMMARY](054-measurements-checks/SUMMARY.md) |
 | 074 | Live session: change values while the simulation runs | done | 2026-12-31 | dev | [SUMMARY](074-live-session-rpc/SUMMARY.md) |
+| 080 | Model order reduction (PRIMA) for PEEC board networks | done | 2027-01-01 | dev | [SUMMARY](080-prima-reduction/SUMMARY.md) |
 | 083 | Periodic steady state by harmonic balance (`.hb`) | done | 2026-12-30 | dev | [SUMMARY](083-harmonic-balance/SUMMARY.md) |
 | 084 | Cleanup after 045, 032, 036, 046, 054 | done | 2026-12-09 | dev | [SUMMARY](084-cleanup/SUMMARY.md) |
 | 055 | Run report as JSON and JUnit XML | done | 2026-12-09 | dev | [SUMMARY](055-run-report-json-junit/SUMMARY.md) |
