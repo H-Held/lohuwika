@@ -1,10 +1,10 @@
 # 392 - Unit tests, positive and negative, for modules without their own
 
-- Status: in-progress
+- Status: done
 - Difficulty: medium (many small tests in 11 crates)
 - Task: none
 - Requested by: Henry
-- Locked by: H-Held
+- Locked by: none
 - Base: dev
 - Branch: ticket/392-unit-test-pairs
 - Merge into: dev

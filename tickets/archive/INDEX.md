@@ -397,3 +397,4 @@
 | 409 | A jump at the end of a pulse has the value before it | done | 2026-12-31 | dev | [SUMMARY](409-falling-jump-of-a-pulse/SUMMARY.md) |
 | 410 | Cleanup after 361, 364, 398, 408, 409 | done | 2027-01-01 | dev | [SUMMARY](410-cleanup/SUMMARY.md) |
 | 411 | Capacitance: tracks that are not in the netlist do not shield | done | 2027-01-01 | dev | [SUMMARY](411-capacitance-unknown-tracks/SUMMARY.md) |
+| 392 | Unit tests, positive and negative, for modules without their own | done | 2027-01-01 | dev | [SUMMARY](392-unit-test-pairs/SUMMARY.md) |
