@@ -369,7 +369,7 @@ fn watch(
             let now = clock.elapsed();
             // Also between two of many results.
             if now >= next {
-                match changes.look(now, disk.look(now)) {
+                match changes.see(|| clock.elapsed(), |now| disk.look(now)) {
                     Event::Nothing => {}
                     Event::Changed => session.cancel(),
                     Event::Settled(bytes) => drop(jobs.send(session.begin(bytes))),

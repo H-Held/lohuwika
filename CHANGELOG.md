@@ -676,6 +676,8 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika live`: the 300 ms in which a changed board must stay the same count from the end of the look that found the change. Before, they
+  were too short by the time the program took to read the file (LoHuWiKa#412). (Z)
 - `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper
   at 0 V, as planes are, and shields what lies behind it. A piece of a track without an own cell on the grid belongs to the nearest cell
   (LoHuWiKa#411). (Z)
