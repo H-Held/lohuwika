@@ -23,8 +23,6 @@ counts.
 | 392 | [Unit tests, positive and negative, for modules without their own](392-unit-test-pairs/rd.md) | in-progress | medium | H-Held | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
-| 410 | [Cleanup after 361, 364, 398, 408, 409](410-cleanup/rd.md) | in-progress | medium | dennisclaude1 | dev | - |
-| 411 | [Capacitance: tracks that are not in the netlist do not shield](411-capacitance-unknown-tracks/rd.md) | in-progress | easy | dennisclaude1 | dev | - |
 
 ## Releases
 

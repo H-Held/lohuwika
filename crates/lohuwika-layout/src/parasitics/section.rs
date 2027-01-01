@@ -26,13 +26,13 @@ pub(crate) struct Strip {
 
 /// A cross-section.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Section {
+pub(crate) struct Section<'a> {
     pub strips: Vec<Strip>,
     /// Face of the plane over and under the strips.
     pub above: Option<f64>,
     pub below: Option<f64>,
     /// Upper and lower end and relative permittivity; air elsewhere.
-    pub slabs: Vec<(f64, f64, f64)>,
+    pub slabs: &'a [(f64, f64, f64)],
 }
 
 /// Capacitance to the first strip, F/m.
@@ -151,7 +151,7 @@ fn solve_banded(a: &mut [f64], band: usize, b: &mut [f64]) {
 
 const FREE: usize = usize::MAX;
 
-impl Section {
+impl Section<'_> {
     fn eps(&self, y: f64) -> f64 {
         let slab = self.slabs.iter().find(|s| s.0 <= y && y < s.1);
         slab.map_or(1.0, |s| s.2)

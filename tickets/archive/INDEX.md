@@ -393,3 +393,5 @@
 | 406 | Cleanup after 360, 362, 400 to 404 | done | 2026-12-31 | dev | [SUMMARY](406-cleanup/SUMMARY.md) |
 | 408 | `parasitics`: touching pads of two parts stop the run | done | 2026-12-31 | dev | [SUMMARY](408-touching-pads-parasitics/SUMMARY.md) |
 | 409 | A jump at the end of a pulse has the value before it | done | 2026-12-31 | dev | [SUMMARY](409-falling-jump-of-a-pulse/SUMMARY.md) |
+| 410 | Cleanup after 361, 364, 398, 408, 409 | done | 2027-01-01 | dev | [SUMMARY](410-cleanup/SUMMARY.md) |
+| 411 | Capacitance: tracks that are not in the netlist do not shield | done | 2027-01-01 | dev | [SUMMARY](411-capacitance-unknown-tracks/SUMMARY.md) |

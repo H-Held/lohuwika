@@ -19,10 +19,10 @@ use crate::sim::circuit::pin_current::Solved;
 use crate::sim::circuit::table::NEWTON_FAILED;
 use crate::sim::circuit::transient::{
     behaviour, behaviour_jump, branch_unknowns, charge_rings, diode_turned_on, doubtful,
-    eval_with_gradient, inductive_nodes, least_step, partial, past_diode_law, refuted, smax as max,
-    smin as min, start_solution, Controls, Counts, JumpBuf, Rows, Scratch, Storage, Tiny,
-    COARSE_STEP, FIXED_MIN_STEP, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP, OP_LEAK,
-    OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
+    eval_with_gradient, inductive_nodes, is_linear, least_step, partial, past_diode_law, refuted,
+    smax as max, smin as min, start_solution, warn_coarse, Controls, Counts, JumpBuf, Rows,
+    Scratch, Storage, Tiny, FIXED_MIN_STEP, NO_OPERATING_POINT, OP_CHECK_LEAK, OP_CHECK_STEP,
+    OP_LEAK, OP_NEWTON_MAX, OP_RETRIES, OP_STEP_MIN,
 };
 use crate::sim::circuit::waveform::reached;
 use crate::sim::circuit::{Circuit, Method, SimResult, Waveform, NORMAL_REL_TOL};
@@ -117,15 +117,6 @@ struct Fixed {
     inductive: Vec<bool>,
     branch: Vec<usize>,
     buffer: JumpBuf,
-}
-
-/// As `Engine::linear` of the general solver, which also counts every behavioural source.
-fn bends(c: &Circuit) -> bool {
-    let straight = |d: &Device| match d.kind() {
-        Kind::R | Kind::C | Kind::L | Kind::V | Kind::I | Kind::Sw | Kind::Drv => d.curve.is_none(),
-        _ => false,
-    };
-    !c.devices.iter().all(straight)
 }
 
 impl Fixed {
@@ -1468,7 +1459,8 @@ impl<'a> Sim<'a> {
                 continue;
             }
             let tsw = self.crossing(s, next);
-            if tsw < next.t && next.t - tsw > 1e-3 * dt && tsw - s.t > cfg.max_step * 1e-9 {
+            if tsw < next.t && next.t - tsw > 1e-3 * dt && tsw - s.t > cfg.max_step * FIXED_MIN_STEP
+            {
                 dt = (tsw - s.t) * (1.0 + 1e-6);
                 continue;
             }
@@ -1530,15 +1522,11 @@ impl<'a> Sim<'a> {
                 result.warning = NO_OPERATING_POINT.into();
             }
         }
-        if !cfg.adaptive && max_step > stop / 5.0 {
-            if !result.warning.is_empty() {
-                result.warning.push('\n');
-            }
-            result.warning.push_str(COARSE_STEP);
-        }
+        warn_coarse(cfg, result);
         self.record(&s, result, rows);
         self.note_curves(&s, result);
-        let mut fixed = (!cfg.adaptive).then(|| Fixed::of(self.c.circuit, bends(self.c.circuit)));
+        let mut fixed =
+            (!cfg.adaptive).then(|| Fixed::of(self.c.circuit, !is_linear(self.c.circuit)));
         let mut h = max_step;
         let mut count = 0_u64;
         let max_steps = cfg.step_limit();

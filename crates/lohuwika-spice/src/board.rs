@@ -560,9 +560,10 @@ impl Coils {
                 });
             }
         }
+        let trees: BTreeMap<&str, _> = copper.nets.iter().map(|n| (n.net.as_str(), n)).collect();
         for (k, c) in copper.capacitors.iter().enumerate() {
             let node = |(net, k): &(String, usize)| {
-                let tree = copper.nets.iter().find(|n| n.net == *net);
+                let tree = trees.get(net.as_str());
                 tree.map_or_else(|| net.clone(), |n| name(n, *k))
             };
             self.traces.push(Trace {

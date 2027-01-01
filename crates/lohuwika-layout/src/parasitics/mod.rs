@@ -152,14 +152,10 @@ impl Owners {
                 lands.entry(*via).or_default().push(k);
             }
         }
-        let same = |c: usize| {
-            let k = painted.raster.group[c];
-            let kind = painted.kinds.get(k as usize).filter(|_| k != NONE);
-            match kind {
-                Some(GroupKind::Via { via, .. }) => lands[via].clone(),
-                Some(_) => vec![k as usize],
-                None => Vec::new(),
-            }
+        // All groups of the conductor with the group `k`.
+        let same = |k: usize| match &painted.kinds[k] {
+            GroupKind::Via { via, .. } => lands[via].clone(),
+            _ => vec![k],
         };
         let mut seen = BTreeSet::new();
         let mut queue: VecDeque<usize> = (0..cells.len()).filter(|k| owner[*k].is_some()).collect();
@@ -171,8 +167,10 @@ impl Owners {
             next.extend((ix + 1 < g.nx).then_some(c + 1));
             next.extend((iy > 0).then(|| c - g.nx));
             next.extend((iy + 1 < g.ny).then_some(c + g.nx));
-            for group in same(c) {
-                if seen.insert(group) {
+            let group = painted.raster.group[c];
+            if group != NONE && !seen.contains(&(group as usize)) {
+                for group in same(group as usize) {
+                    seen.insert(group);
                     next.extend(&painted.cells[group]);
                 }
             }
@@ -220,7 +218,9 @@ impl Owners {
                     }
                 }
             }
-            if best.is_some() {
+            // Every cell of the next ring is at least `ring + 1/2` cells away.
+            let next = (ring as f64 + 0.5) * g.h;
+            if best.is_some_and(|b| b.0 <= next * next) {
                 break;
             }
         }
@@ -515,6 +515,48 @@ fn touching(painted: &Painted) -> (BTreeMap<String, usize>, BTreeSet<usize>) {
     (out, contacts)
 }
 
+/// Pads that touch are one point, and the pads of a part are joined inside of it. `touching`: of the function
+/// [`touching`]. `Err`: why a part has none.
+fn joined(
+    terminals: &[(Terminal, Pads)],
+    painted: &Painted,
+    touching: &BTreeMap<String, usize>,
+) -> Result<Vec<Point>, String> {
+    let hidden = |id: &str| {
+        let mut all = painted.kinds.iter().zip(&painted.cells);
+        !all.any(|(k, c)| *k == GroupKind::Pad(id.to_owned()) && !c.is_empty())
+    };
+    let mut points: Vec<Point> = Vec::new();
+    for (k, (terminal, places)) in terminals.iter().enumerate() {
+        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
+        // A pad under another one has no copper of its own.
+        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
+        if ids.is_empty() {
+            return Err(format!("{} lies under another pad", terminal.pads[0]));
+        }
+        let groups = ids.iter().filter_map(|id| touching.get(id).copied());
+        let mut new = Point {
+            terminals: vec![k],
+            groups: groups.collect(),
+            pads: ids,
+        };
+        // It may join points that were apart until now.
+        let (same, apart): (Vec<Point>, Vec<Point>) = points
+            .into_iter()
+            .partition(|p| !p.groups.is_disjoint(&new.groups));
+        for p in same {
+            new.terminals.extend(p.terminals);
+            new.groups.extend(p.groups);
+            new.pads.splice(0..0, p.pads);
+        }
+        new.terminals.sort_unstable();
+        points = apart;
+        points.push(new);
+    }
+    points.sort_by_key(|p| p.terminals[0]);
+    Ok(points)
+}
+
 /// The tree of the net `name` of the board; `Err` inside: why its copper has none.
 fn solve(
     board: &Board,
@@ -547,40 +589,11 @@ fn solve(
     let painted = dc::paint(&own, &plain, dc::grid(&own, &plain).map_err(named)?);
     let r = &painted.raster;
     let cells: Vec<usize> = (0..r.net.len()).filter(|c| r.net[*c] != NONE).collect();
-    let hidden = |id: &str| {
-        let mut all = painted.kinds.iter().zip(&painted.cells);
-        !all.any(|(k, c)| *k == GroupKind::Pad(id.to_owned()) && !c.is_empty())
-    };
-    // Pads that touch are one point, and the pads of a part are joined inside of it.
     let (touching, contacts) = touching(&painted);
-    let mut points: Vec<Point> = Vec::new();
-    for (k, (terminal, places)) in terminals.iter().enumerate() {
-        let ids = places.iter().map(|(f, k)| format!("F{f}.{k}"));
-        // A pad under another one has no copper of its own.
-        let ids: Vec<String> = ids.filter(|id| !hidden(id)).collect();
-        if ids.is_empty() {
-            return Ok(Err(format!("{} lies under another pad", terminal.pads[0])));
-        }
-        let groups = ids.iter().filter_map(|id| touching.get(id).copied());
-        let mut new = Point {
-            terminals: vec![k],
-            groups: groups.collect(),
-            pads: ids,
-        };
-        // It may join points that were apart until now.
-        let (same, apart): (Vec<Point>, Vec<Point>) = points
-            .into_iter()
-            .partition(|p| !p.groups.is_disjoint(&new.groups));
-        for p in same {
-            new.terminals.extend(p.terminals);
-            new.groups.extend(p.groups);
-            new.pads.splice(0..0, p.pads);
-        }
-        new.terminals.sort_unstable();
-        points = apart;
-        points.push(new);
-    }
-    points.sort_by_key(|p| p.terminals[0]);
+    let points = match joined(&terminals, &painted, &touching) {
+        Ok(points) => points,
+        Err(reason) => return Ok(Err(reason)),
+    };
     if points.iter().any(|p| p.terminals.len() > 1) {
         let shapes = shapes::closed_gap(r, &shapes, &|c| contacts.contains(&c));
         if let Some(gap) = shapes {
@@ -756,23 +769,27 @@ fn solve_pads(
         let volts = volts.map(|v| v.filter(|v| !v.is_nan()).unwrap_or(0.0));
         Ok(Ok((volts.collect(), Flow::new(cells, &c))))
     };
-    let count = pads.len().saturating_sub(1);
+    on_cores(pads.len().saturating_sub(1), |k| one(k + 1))
+}
+
+/// `one` of every number below `count`, in order, calculated on several cores.
+fn on_cores<T: Send>(count: usize, one: impl Fn(usize) -> T + Sync) -> Vec<T> {
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let cores = cores.min(count).max(1);
     if cores == 1 {
-        return (1..pads.len()).map(one).collect();
+        return (0..count).map(one).collect();
     }
-    let mut out: Vec<Option<PadResult>> = (0..count).map(|_| None).collect();
+    let mut out: Vec<Option<T>> = (0..count).map(|_| None).collect();
     let work = |w: usize| {
-        let mine = (1..pads.len()).skip(w).step_by(cores);
-        mine.map(|i| (i, one(i))).collect::<Vec<_>>()
+        let mine = (w..count).step_by(cores);
+        mine.map(|k| (k, one(k))).collect::<Vec<_>>()
     };
     std::thread::scope(|scope| {
         let work = &work;
         let all: Vec<_> = (0..cores).map(|w| scope.spawn(move || work(w))).collect();
         for t in all {
-            for (i, r) in t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)) {
-                out[i - 1] = Some(r);
+            for (k, v) in t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)) {
+                out[k] = Some(v);
             }
         }
     });

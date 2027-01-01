@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::section::{Section, Strip, Values};
-use super::{short, Owner, Owners, Row};
+use super::{on_cores, short, NetTree, Owner, Owners, Row};
 use crate::board::Board;
 use crate::coil::shapes::{self, Shape};
 use crate::config::Capacitance;
@@ -188,17 +188,29 @@ struct Bar<'a> {
     a: Pt,
     b: Pt,
     width: f64,
+    length: f64,
+    /// Unit vector along the bar.
+    way: Pt,
 }
 
 impl Bar<'_> {
-    fn length(&self) -> f64 {
-        (self.b.0 - self.a.0).hypot(self.b.1 - self.a.1)
+    /// Unit vector across the bar, to the same side for both drawing directions.
+    fn across(&self) -> Pt {
+        let d = self.way;
+        if d.0 > 0.0 || (d.0 == 0.0 && d.1 > 0.0) {
+            (-d.1, d.0)
+        } else {
+            (d.1, -d.0)
+        }
     }
 
-    /// Unit vector along the bar.
-    fn way(&self) -> Pt {
-        let l = self.length();
-        ((self.b.0 - self.a.0) / l, (self.b.1 - self.a.1) / l)
+    /// The place `along` the bar and `side` of its middle along `n`.
+    fn at(&self, along: f64, side: f64, n: Pt) -> Pt {
+        let (a, d) = (self.a, self.way);
+        (
+            a.0 + along * d.0 + side * n.0,
+            a.1 + along * d.1 + side * n.1,
+        )
     }
 
     /// The place `p` of another bar with the direction across `n` is on this one too.
@@ -209,10 +221,10 @@ impl Bar<'_> {
     /// Where both lie, this one counts and `other` does not.
     fn hides(&self, other: &Bar) -> bool {
         let rank = |b: &Bar| (b.width, std::cmp::Reverse(b.number));
-        self.net == other.net
-            && self.level == other.level
-            && rank(self) > rank(other)
+        self.level == other.level
             && self.near(other, self.width)
+            && self.net == other.net
+            && rank(self) > rank(other)
     }
 
     /// The boxes around both are at most `reach` apart.
@@ -228,7 +240,7 @@ impl Bar<'_> {
     /// Where the line through `p` along `n` meets the middle of the bar, if they are about at a
     /// right angle.
     fn meets(&self, p: Pt, n: Pt) -> Option<f64> {
-        let d = self.way();
+        let d = self.way;
         let cross = n.0 * d.1 - n.1 * d.0;
         if cross.abs() < PARALLEL {
             return None;
@@ -236,7 +248,7 @@ impl Bar<'_> {
         let (dx, dy) = (self.a.0 - p.0, self.a.1 - p.1);
         let along = (dx * n.1 - dy * n.0) / cross;
         let at = (dx * d.1 - dy * d.0) / cross;
-        (along >= 0.0 && along < self.length()).then_some(at)
+        (along >= 0.0 && along < self.length).then_some(at)
     }
 }
 
@@ -249,28 +261,65 @@ enum Known<'a> {
 }
 
 /// One side of a capacitance.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum End {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum End<'a> {
     /// Tree and branch.
     Branch(usize, usize),
     /// Tree and node.
     Node(usize, usize),
-    Net(String),
+    Net(&'a str),
 }
 
 /// A piece of a track with its cross-section.
-struct Piece {
-    end: End,
+struct Piece<'a> {
+    end: End<'a>,
     length: f64,
     section: usize,
     /// The other conductors of the section: over, under, and the strips.
-    above: Option<End>,
-    below: Option<End>,
-    strips: Vec<Option<End>>,
+    above: Option<End<'a>>,
+    below: Option<End<'a>>,
+    strips: Vec<Option<End<'a>>>,
 }
 
-/// Length of all tracks, of those without a plane, and the places of these: level and ends.
-type Bare = (f64, f64, Vec<(usize, Pt, Pt)>);
+/// The tracks of a net and how much of them has no plane.
+#[derive(Clone, Default)]
+struct Bare {
+    length: f64,
+    without: f64,
+    /// Places without a plane: level and ends.
+    places: Vec<(usize, Pt, Pt)>,
+}
+
+impl Bare {
+    /// Another piece without a plane, joined to the last one if it goes on there.
+    fn add(&mut self, length: f64, level: usize, from: Pt, to: Pt) {
+        self.without += length;
+        match self.places.last_mut() {
+            Some(l) if l.0 == level && same_place(l.2, from) => l.2 = to,
+            _ => self.places.push((level, from, to)),
+        }
+    }
+
+    /// The line of the table.
+    fn text(&self, net: &str, layers: &[String]) -> String {
+        let one = |(l, a, b): &(usize, Pt, Pt)| {
+            format!(
+                "{} ({:.2}, {:.2}) to ({:.2}, {:.2})",
+                layers[*l], a.0, a.1, b.0, b.1
+            )
+        };
+        let mut text: Vec<String> = self.places.iter().take(4).map(one).collect();
+        if self.places.len() > text.len() {
+            text.push(format!("{} more", self.places.len() - text.len()));
+        }
+        format!(
+            "{net}: no plane over or under {:.2} of {:.2} mm: {}",
+            self.without,
+            self.length,
+            text.join("; ")
+        )
+    }
+}
 
 /// The distance `x` between the middles of two tracks for a section; `half`: half of both widths.
 /// Next to a track that is not parallel it goes in steps of 5 %, so that the same sections come
@@ -308,23 +357,275 @@ fn key(s: &Section) -> Vec<u64> {
 
 /// The values of all `sections`, on several cores.
 fn solve(sections: &[Section]) -> Vec<Values> {
-    let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let cores = cores.min(sections.len()).max(1);
-    let mut out: Vec<Option<Values>> = vec![None; sections.len()];
-    let work = |w: usize| {
-        let mine = (w..sections.len()).step_by(cores);
-        mine.map(|k| (k, sections[k].solve())).collect::<Vec<_>>()
-    };
-    std::thread::scope(|scope| {
-        let work = &work;
-        let all: Vec<_> = (0..cores).map(|w| scope.spawn(move || work(w))).collect();
-        for t in all {
-            for (k, v) in t.join().unwrap_or_else(|e| std::panic::resume_unwind(e)) {
-                out[k] = Some(v);
+    on_cores(sections.len(), |k| sections[k].solve())
+}
+
+/// The copper of the board as the sections see it.
+struct Copper<'a> {
+    stack: Stack,
+    /// Names of the copper layers by level.
+    layers: Vec<String>,
+    /// Nets of the board that the netlist has.
+    known: BTreeMap<&'a str, Known<'a>>,
+    /// For each tree.
+    owners: &'a [Owners],
+    bars: Vec<Bar<'a>>,
+    /// Level, net and shape of the zones.
+    planes: Vec<(usize, &'a str, Area)>,
+}
+
+/// All pieces with their sections, each different section once.
+struct Cut<'a, 'c> {
+    sections: Vec<Section<'c>>,
+    pieces: Vec<Piece<'a>>,
+    /// For each tree.
+    bare: Vec<Bare>,
+    /// Nets of planes that are no node of the netlist.
+    strange: BTreeSet<&'a str>,
+}
+
+impl<'a> Copper<'a> {
+    fn new(
+        board: &'a Board,
+        known: BTreeMap<&'a str, Known<'a>>,
+        owners: &'a [Owners],
+    ) -> Result<Self, LayoutError> {
+        let stack = stack(board)?;
+        let level = |name: &str| stack.levels.iter().position(|l| l.name == name);
+        let mut bars: Vec<Bar> = Vec::new();
+        for t in &board.tracks {
+            let (Some(level), Some(net)) = (level(&t.layer), t.net.as_deref()) else {
+                continue;
+            };
+            for w in track_pieces(t.start, t.mid, t.end, STEP).windows(2) {
+                let (a, b) = (w[0], w[1]);
+                let length = (b.0 - a.0).hypot(b.1 - a.1);
+                if length > 0.0 && t.width > 0.0 {
+                    bars.push(Bar {
+                        number: bars.len(),
+                        net,
+                        level,
+                        a,
+                        b,
+                        width: t.width,
+                        length,
+                        way: ((b.0 - a.0) / length, (b.1 - a.1) / length),
+                    });
+                }
             }
         }
-    });
-    out.into_iter().flatten().collect()
+        let layers: Vec<String> = stack.levels.iter().map(|l| l.name.clone()).collect();
+        let mut planes = Vec::new();
+        for z in &board.zones {
+            let net = z.net.as_deref().unwrap_or("");
+            for s in shapes::zone_shapes(z, &layers) {
+                planes.extend(level(&s.layer).map(|l| (l, net, Area::new(&s))));
+            }
+        }
+        Ok(Self {
+            stack,
+            layers,
+            known,
+            owners,
+            bars,
+            planes,
+        })
+    }
+
+    /// What the copper of `net` at `p` is in the netlist.
+    fn end(&self, net: &str, level: usize, p: Pt) -> Option<End<'a>> {
+        match self.known.get(net)? {
+            Known::Ideal(n) => Some(End::Net(n)),
+            Known::Tree(t) => match self.owners[*t].at(&self.layers[level], p)? {
+                Owner::Branch(k) => Some(End::Branch(*t, k)),
+                Owner::Node(k) => Some(End::Node(*t, k)),
+            },
+        }
+    }
+
+    /// Level and net of the zone of another net than `own` on `level` that holds all places
+    /// `across` a track.
+    fn plane(&self, own: &str, level: usize, across: &[Pt; 3]) -> Option<(usize, &'a str)> {
+        // Zones of one net may share the place.
+        let on = |p: &Pt| {
+            let mut on = self.planes.iter().filter(|z| z.0 == level && z.1 != own);
+            on.find(|z| z.2.contains(*p)).map(|z| z.1)
+        };
+        let first = on(&across[0])?;
+        let whole = across.iter().all(|p| on(p) == Some(first));
+        whole.then_some((level, first))
+    }
+
+    fn cut(&self, kind: Capacitance, trees: usize) -> Cut<'a, '_> {
+        let levels = &self.stack.levels;
+        let height = levels.last().map_or(0.0, |l| l.top + l.thickness);
+        let mut out = Cut {
+            sections: Vec::new(),
+            pieces: Vec::new(),
+            bare: vec![Bare::default(); trees],
+            strange: BTreeSet::new(),
+        };
+        let mut found: BTreeMap<Vec<u64>, usize> = BTreeMap::new();
+        for bar in &self.bars {
+            let Some(Known::Tree(tree)) = self.known.get(bar.net) else {
+                continue;
+            };
+            let n = bar.across();
+            let twins: Vec<&Bar> = self.bars.iter().filter(|b| b.hides(bar)).collect();
+            // Only what can be next to this bar.
+            let around: Vec<&Bar> = if kind == Capacitance::Full {
+                let reach = |b: &Bar| REACH * height + (b.width + bar.width) / 2.0;
+                let all = self.bars.iter();
+                all.filter(|b| b.near(bar, reach(b))).collect()
+            } else {
+                Vec::new()
+            };
+            let count = (bar.length / STEP).ceil().max(1.0);
+            let length = bar.length / count;
+            for k in 0..count as usize {
+                let middle = (k as f64 + 0.5) * length;
+                let p = bar.at(middle, 0.0, n);
+                if twins.iter().any(|b| b.covers(p, n)) {
+                    continue;
+                }
+                let across = [0.0, -bar.width / 2.0, bar.width / 2.0].map(|s| bar.at(middle, s, n));
+                let plane = |level: usize| self.plane(bar.net, level, &across);
+                let above = (0..bar.level).rev().find_map(plane);
+                let below = (bar.level + 1..levels.len()).find_map(plane);
+                let bare = &mut out.bare[*tree];
+                bare.length += length;
+                if above.is_none() && below.is_none() {
+                    let end = |along: f64| bar.at(along, 0.0, n);
+                    let (from, to) = (end(middle - length / 2.0), end(middle + length / 2.0));
+                    bare.add(length, bar.level, from, to);
+                    if kind == Capacitance::Plane {
+                        continue;
+                    }
+                }
+                let nets = [above, below].into_iter().flatten().map(|z| z.1);
+                let strange = nets.filter(|net| !self.known.contains_key(net));
+                out.strange.extend(strange);
+                let (section, strips) = self.section(kind, bar, &around, (p, n), [above, below]);
+                if above.is_none() && below.is_none() && strips.is_empty() {
+                    continue;
+                }
+                let Some(own) = self.end(bar.net, bar.level, p) else {
+                    continue;
+                };
+                let number = *found.entry(key(&section)).or_insert_with(|| {
+                    out.sections.push(section);
+                    out.sections.len() - 1
+                });
+                out.pieces.push(Piece {
+                    end: own,
+                    length,
+                    section: number,
+                    above: above.and_then(|z| self.end(z.1, z.0, p)),
+                    below: below.and_then(|z| self.end(z.1, z.0, p)),
+                    strips,
+                });
+            }
+        }
+        out
+    }
+
+    /// The section of `bar` at a place with the direction across, and the ends of its other
+    /// strips. `planes`: over and under the bar.
+    fn section(
+        &self,
+        kind: Capacitance,
+        bar: &Bar,
+        around: &[&Bar],
+        (p, n): (Pt, Pt),
+        planes: [Option<(usize, &str)>; 2],
+    ) -> (Section<'_>, Vec<Option<End<'a>>>) {
+        let levels = &self.stack.levels;
+        let own = &levels[bar.level];
+        let [above, below] = planes.map(|z| z.map(|z| z.0));
+        let mut section = Section {
+            strips: vec![Strip {
+                x: 0.0,
+                width: bar.width,
+                top: own.top,
+                thickness: own.thickness,
+            }],
+            above: above.map(|z| levels[z].top + levels[z].thickness),
+            below: below.map(|z| levels[z].top),
+            slabs: &self.stack.slabs,
+        };
+        let mut ends = Vec::new();
+        if kind != Capacitance::Full {
+            return (section, ends);
+        }
+        let gaps = [
+            section.above.map(|y| own.top - y),
+            section.below.map(|y| y - own.top - own.thickness),
+        ];
+        let gap = gaps.into_iter().flatten().fold(f64::NAN, f64::min);
+        let height = levels.last().map_or(0.0, |l| l.top + l.thickness);
+        let reach = REACH * if gap.is_nan() { height } else { gap };
+        // The own layer and its neighbours, as far as no plane is between.
+        let first = bar.level.saturating_sub(1).max(above.map_or(0, |z| z + 1));
+        let last = (bar.level + 1).min(below.unwrap_or(levels.len()) - 1);
+        for (level, l) in levels.iter().enumerate().take(last + 1).skip(first) {
+            for (x, other) in beside(around, bar, level, p, n, reach) {
+                section.strips.push(Strip {
+                    x,
+                    width: other.width,
+                    top: l.top,
+                    thickness: l.thickness,
+                });
+                ends.push(self.end(other.net, level, (p.0 + x * n.0, p.1 + x * n.1)));
+            }
+        }
+        (section, ends)
+    }
+}
+
+/// The capacitance between each two ends, F.
+type Pairs<'a> = BTreeMap<(End<'a>, End<'a>), f64>;
+
+/// The sum of the pieces.
+fn pairs<'a>(pieces: &[Piece<'a>], values: &[Values]) -> Pairs<'a> {
+    // From the pieces of the first to the second.
+    let mut seen: Pairs = BTreeMap::new();
+    for p in pieces {
+        let v = &values[p.section];
+        let mut add = |to: Option<End<'a>>, farads: f64| {
+            if let Some(to) = to {
+                *seen.entry((p.end, to)).or_insert(0.0) += farads * p.length * 1e-3;
+            }
+        };
+        add(p.above, v.above);
+        add(p.below, v.below);
+        for (to, farads) in p.strips.iter().zip(&v.strips) {
+            add(*to, *farads);
+        }
+    }
+    // Two traces have the capacitance of both views, about the same. A wide one may not see all
+    // others: the larger value of two nets counts.
+    let tree = |e: &End| match e {
+        End::Branch(t, _) | End::Node(t, _) => Some(*t),
+        End::Net(_) => None,
+    };
+    let mut views: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    for ((a, b), farads) in &seen {
+        if let (Some(a), Some(b)) = (tree(a), tree(b)) {
+            *views.entry((a, b)).or_insert(0.0) += farads;
+        }
+    }
+    let mut out: Pairs = BTreeMap::new();
+    for ((a, b), farads) in seen {
+        if let (Some(t), Some(u)) = (tree(&a), tree(&b)) {
+            let view = |k: (usize, usize)| views.get(&k).copied().unwrap_or(0.0);
+            let (own, other) = (view((t, u)), view((u, t)));
+            if own < other || (own == other && t > u) {
+                continue;
+            }
+        }
+        *out.entry((a.min(b), a.max(b))).or_insert(0.0) += farads;
+    }
+    out
 }
 
 /// The capacitances of the trees in `rows`. `names`: the nets of the board for each row, none for
@@ -340,9 +641,8 @@ pub(super) fn find(
     if kind == Capacitance::Off {
         return Ok(out);
     }
-    let stack = stack(board)?;
     let mut known: BTreeMap<&str, Known> = BTreeMap::new();
-    let mut trees = Vec::new();
+    let mut trees: Vec<&NetTree> = Vec::new();
     for (row, names) in rows.iter().zip(names) {
         let what = match row {
             Row::Tree(t) => {
@@ -353,242 +653,33 @@ pub(super) fn find(
         };
         known.extend(names.iter().map(|n| (*n, what)));
     }
-    let level = |name: &str| stack.levels.iter().position(|l| l.name == name);
-    let mut bars: Vec<Bar> = Vec::new();
-    for t in &board.tracks {
-        let (Some(level), Some(net)) = (level(&t.layer), t.net.as_deref()) else {
-            continue;
-        };
-        for w in track_pieces(t.start, t.mid, t.end, STEP).windows(2) {
-            let bar = Bar {
-                number: bars.len(),
-                net,
-                level,
-                a: w[0],
-                b: w[1],
-                width: t.width,
-            };
-            if bar.length() > 0.0 && bar.width > 0.0 {
-                bars.push(bar);
-            }
-        }
-    }
-    let layers: Vec<String> = stack.levels.iter().map(|l| l.name.clone()).collect();
-    let zones = board.zones.iter();
-    let planes: Vec<(usize, &str, Area)> = zones
-        .flat_map(|z| {
-            let net = z.net.as_deref().unwrap_or("");
-            let shapes = shapes::zone_shapes(z, &layers).into_iter();
-            shapes.filter_map(move |s| Some((level(&s.layer)?, net, Area::new(&s))))
-        })
-        .collect();
-    let height = stack.levels.last().map_or(0.0, |l| l.top + l.thickness);
-    let mut found: BTreeMap<Vec<u64>, usize> = BTreeMap::new();
-    let mut sections: Vec<Section> = Vec::new();
-    let mut pieces: Vec<Piece> = Vec::new();
-    let mut strange: BTreeSet<&str> = BTreeSet::new();
-    let end = |net: &str, level: usize, p: Pt| match known.get(net)? {
-        Known::Ideal(n) => Some(End::Net((*n).to_owned())),
-        Known::Tree(t) => match owners[*t].at(&layers[level], p)? {
-            Owner::Branch(k) => Some(End::Branch(*t, k)),
-            Owner::Node(k) => Some(End::Node(*t, k)),
-        },
-    };
-    // Per tree: length, length without a plane and the places of it.
-    let mut bare: Vec<Bare> = vec![(0.0, 0.0, Vec::new()); trees.len()];
-    for bar in &bars {
-        let Some(Known::Tree(tree)) = known.get(bar.net) else {
-            continue;
-        };
-        let (d, own) = (bar.way(), &stack.levels[bar.level]);
-        // The same side for both drawing directions.
-        let n = if d.0 > 0.0 || (d.0 == 0.0 && d.1 > 0.0) {
-            (-d.1, d.0)
-        } else {
-            (d.1, -d.0)
-        };
-        let twins: Vec<&Bar> = bars.iter().filter(|b| b.hides(bar)).collect();
-        let count = (bar.length() / STEP).ceil().max(1.0);
-        // Only what can be next to this bar.
-        let around: Vec<&Bar> = match kind {
-            Capacitance::Full => bars
-                .iter()
-                .filter(|b| b.near(bar, REACH * height + (b.width + bar.width) / 2.0))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let length = bar.length() / count;
-        for k in 0..count as usize {
-            let at = |along: f64, side: f64| {
-                let x = bar.a.0 + along * d.0 + side * n.0;
-                (x, bar.a.1 + along * d.1 + side * n.1)
-            };
-            let middle = (k as f64 + 0.5) * length;
-            let p = at(middle, 0.0);
-            if twins.iter().any(|b| b.covers(p, n)) {
-                continue;
-            }
-            let across = [0.0, -bar.width / 2.0, bar.width / 2.0].map(|s| at(middle, s));
-            let plane = |level: usize| {
-                // Zones of one net may share the place.
-                let on = |p: &Pt| {
-                    let mut on = planes.iter().filter(|z| z.0 == level && z.1 != bar.net);
-                    on.find(|z| z.2.contains(*p))
-                };
-                let first = on(&across[0])?;
-                let whole = across.iter().all(|p| on(p).is_some_and(|z| z.1 == first.1));
-                whole.then_some(first)
-            };
-            let above = (0..bar.level).rev().find_map(plane);
-            let below = (bar.level + 1..stack.levels.len()).find_map(plane);
-            let total = &mut bare[*tree];
-            total.0 += length;
-            if above.is_none() && below.is_none() {
-                total.1 += length;
-                let (from, to) = (
-                    at(middle - length / 2.0, 0.0),
-                    at(middle + length / 2.0, 0.0),
-                );
-                match total.2.last_mut() {
-                    Some(l) if l.0 == bar.level && near(l.2, from) => l.2 = to,
-                    _ => total.2.push((bar.level, from, to)),
-                }
-                if kind == Capacitance::Plane {
-                    continue;
-                }
-            }
-            for z in [above, below].into_iter().flatten() {
-                if !known.contains_key(z.1) {
-                    strange.insert(z.1);
-                }
-            }
-            let mut section = Section {
-                strips: vec![Strip {
-                    x: 0.0,
-                    width: bar.width,
-                    top: own.top,
-                    thickness: own.thickness,
-                }],
-                above: above.map(|z| stack.levels[z.0].top + stack.levels[z.0].thickness),
-                below: below.map(|z| stack.levels[z.0].top),
-                slabs: stack.slabs.clone(),
-            };
-            let mut strips = Vec::new();
-            if kind == Capacitance::Full {
-                let gaps = [
-                    section.above.map(|y| own.top - y),
-                    section.below.map(|y| y - own.top - own.thickness),
-                ];
-                let gap = gaps.into_iter().flatten().fold(f64::NAN, f64::min);
-                let reach = REACH * if gap.is_nan() { height } else { gap };
-                let first = bar
-                    .level
-                    .saturating_sub(1)
-                    .max(above.map_or(0, |z| z.0 + 1));
-                let last = (bar.level + 1).min(below.map_or(layers.len(), |z| z.0) - 1);
-                let levels = stack.levels.iter().enumerate();
-                for (level, l) in levels.take(last + 1).skip(first) {
-                    let sides = beside(&around, bar, level, p, n, reach, &|net| {
-                        known.contains_key(net)
-                    });
-                    for (x, other) in sides {
-                        section.strips.push(Strip {
-                            x,
-                            width: other.width,
-                            top: l.top,
-                            thickness: l.thickness,
-                        });
-                        strips.push(end(other.net, level, (p.0 + x * n.0, p.1 + x * n.1)));
-                    }
-                }
-            }
-            if above.is_none() && below.is_none() && strips.is_empty() {
-                continue;
-            }
-            let Some(own) = end(bar.net, bar.level, p) else {
-                continue;
-            };
-            let number = *found.entry(key(&section)).or_insert_with(|| {
-                sections.push(section);
-                sections.len() - 1
-            });
-            pieces.push(Piece {
-                end: own,
-                length,
-                section: number,
-                above: above.and_then(|z| end(z.1, z.0, p)),
-                below: below.and_then(|z| end(z.1, z.0, p)),
-                strips,
-            });
-        }
-    }
-    let values = solve(&sections);
-    // From the pieces of the first to the second.
-    let mut seen: BTreeMap<(End, End), f64> = BTreeMap::new();
-    for p in pieces {
-        let v = &values[p.section];
-        let mut add = |to: Option<End>, farads: f64| {
-            if let Some(to) = to {
-                let key = (p.end.clone(), to);
-                *seen.entry(key).or_insert(0.0) += farads * p.length * 1e-3;
-            }
-        };
-        add(p.above, v.above);
-        add(p.below, v.below);
-        for (to, farads) in p.strips.into_iter().zip(&v.strips) {
-            add(to, *farads);
-        }
-    }
-    // Two traces have the capacitance of both views, about the same. A wide one may not see all
-    // others: the larger value of two nets counts.
-    let tree = |e: &End| match e {
-        End::Branch(t, _) | End::Node(t, _) => Some(*t),
-        End::Net(_) => None,
-    };
-    let mut views: BTreeMap<(usize, usize), f64> = BTreeMap::new();
-    for ((a, b), farads) in &seen {
-        if let (Some(a), Some(b)) = (tree(a), tree(b)) {
-            *views.entry((a, b)).or_insert(0.0) += farads;
-        }
-    }
-    let mut pairs: BTreeMap<(End, End), f64> = BTreeMap::new();
-    for ((a, b), farads) in seen {
-        if let (Some(t), Some(u)) = (tree(&a), tree(&b)) {
-            let view = |k: (usize, usize)| views.get(&k).copied().unwrap_or(0.0);
-            let (own, other) = (view((t, u)), view((u, t)));
-            if own < other || (own == other && t > u) {
-                continue;
-            }
-        }
-        let key = if a <= b { (a, b) } else { (b, a) };
-        *pairs.entry(key).or_insert(0.0) += farads;
-    }
+    let copper = Copper::new(board, known, owners)?;
+    let cut = copper.cut(kind, trees.len());
+    let mut pairs = pairs(&cut.pieces, &solve(&cut.sections));
     let before = pairs.len();
     pairs.retain(|_, farads| *farads >= LEAST);
     let left_out = before - pairs.len();
-    let net = |e: &End| match e {
-        End::Branch(t, _) | End::Node(t, _) => trees[*t].net.clone(),
-        End::Net(n) => n.clone(),
-    };
+    // The name of the net and the nodes that share the capacitance.
     let nodes = |e: &End| match e {
         End::Branch(t, k) => {
             let b = &trees[*t].branches[*k];
-            vec![(net(e), b.a), (net(e), b.b)]
+            (trees[*t].net.clone(), vec![b.a, b.b])
         }
-        End::Node(_, k) => vec![(net(e), *k)],
-        End::Net(n) => vec![(n.clone(), 0)],
+        End::Node(t, k) => (trees[*t].net.clone(), vec![*k]),
+        End::Net(n) => ((*n).to_owned(), vec![0]),
     };
     let mut caps: BTreeMap<(Node, Node), f64> = BTreeMap::new();
     let mut sums: BTreeMap<(String, String), f64> = BTreeMap::new();
     for ((a, b), farads) in &pairs {
-        *sums.entry((net(a), net(b))).or_insert(0.0) += farads;
-        let (from, to) = (nodes(a), nodes(b));
+        let ((a, from), (b, to)) = (nodes(a), nodes(b));
         let part = farads / (from.len() * to.len()) as f64;
-        for a in &from {
-            for b in &to {
-                *caps.entry((a.clone(), b.clone())).or_insert(0.0) += part;
+        for i in &from {
+            for j in &to {
+                let key = ((a.clone(), *i), (b.clone(), *j));
+                *caps.entry(key).or_insert(0.0) += part;
             }
         }
+        *sums.entry((a, b)).or_insert(0.0) += farads;
     }
     let caps = caps.into_iter();
     out.all = caps.map(|((a, b), farads)| Cap { a, b, farads }).collect();
@@ -603,32 +694,15 @@ pub(super) fn find(
         out.lines
             .push(format!("{a} to {b}: {} pF", short(farads * 1e12)));
     }
-    for (t, (all, without, places)) in trees.iter().zip(&bare) {
-        if places.is_empty() {
-            continue;
-        }
-        let one = |(l, a, b): &(usize, Pt, Pt)| {
-            let (x, y) = (
-                format!("({:.2}, {:.2})", a.0, a.1),
-                format!("({:.2}, {:.2})", b.0, b.1),
-            );
-            format!("{} {x} to {y}", layers[*l])
-        };
-        let mut text: Vec<String> = places.iter().take(4).map(one).collect();
-        if places.len() > text.len() {
-            text.push(format!("{} more", places.len() - text.len()));
-        }
-        out.lines.push(format!(
-            "{}: no plane over or under {without:.2} of {all:.2} mm: {}",
-            t.net,
-            text.join("; ")
-        ));
-    }
+    let bare = trees.iter().zip(&cut.bare);
+    let bare = bare.filter(|(_, b)| !b.places.is_empty());
+    out.lines
+        .extend(bare.map(|(t, b)| b.text(&t.net, &copper.layers)));
     if left_out > 0 {
         out.lines
             .push(format!("{left_out} pairs below 1 fF left out"));
     }
-    for n in strange {
+    for n in cut.strange {
         let what = "is no node of the netlist; the capacitance to it is left out";
         let plane = if n.is_empty() {
             "a plane without a net".to_owned()
@@ -640,7 +714,7 @@ pub(super) fn find(
     Ok(out)
 }
 
-fn near(a: Pt, b: Pt) -> bool {
+fn same_place(a: Pt, b: Pt) -> bool {
     (a.0 - b.0).hypot(a.1 - b.1) < 1e-6
 }
 
@@ -649,7 +723,8 @@ const MOST: usize = 6;
 
 /// The parallel tracks of other nets on `level` at the place `p` of `own`, with their distance
 /// along `n`. On the own layer the nearest one on each side; copper of the own net ends the view.
-/// On another layer the nearest ones, as far as they do not touch each other.
+/// On another layer the nearest ones, as far as they do not touch each other. A net without a
+/// node in the netlist is copper too: it shields.
 fn beside<'a>(
     bars: &[&'a Bar<'a>],
     own: &Bar,
@@ -657,7 +732,6 @@ fn beside<'a>(
     p: Pt,
     n: Pt,
     reach: f64,
-    counts: &dyn Fn(&str) -> bool,
 ) -> Vec<(f64, &'a Bar<'a>)> {
     let same = level == own.level;
     let mut found: Vec<(f64, &Bar)> = Vec::new();
@@ -668,13 +742,8 @@ fn beside<'a>(
         if gap > reach || (same && gap <= 0.0) {
             continue;
         }
-        if if same {
-            b.net == own.net || counts(b.net)
-        } else {
-            b.net != own.net && counts(b.net)
-        } {
-            let w = own.way();
-            let d = b.way();
+        if same || b.net != own.net {
+            let (w, d) = (own.way, b.way);
             let slanted = (w.0 * d.1 - w.1 * d.0).abs() > 1e-9;
             found.push((stepped(x, (own.width + b.width) / 2.0, slanted), b));
         }
