@@ -20,7 +20,7 @@ counts.
 | 390 | [Test `t157_c2_c3_input_at_the_stop_time` hung once for 20 s](390-cosim-test-hang/rd.md) | paused | medium | - | dev | none |
 | 405 | [`layout dc` and `coil`: width of a track on a coarse grid](405-dc-track-width-on-grid/rd.md) | draft | medium | - | dev | none |
 | 407 | [Co-simulation on the compiled solver](407-compiled-co-simulation/rd.md) | draft | expert | - | dev | [question open](../decisions/open/2026-12-31-364-co-simulation-bytes.md) |
-| 412 | [`lohuwika live`: a slow look at the file shortens the 300 ms](412-live-debounce-short/rd.md) | in-progress | easy | H-Held | dev | none |
+| 413 | [Cleanup after 047, 080, 392, 411, 412](413-cleanup/rd.md) | ready | medium | - | dev | none |
 
 ## Releases
 
@@ -36,6 +36,7 @@ Open release: **0.1.0** ([plan](../docs/RELEASE_0.1.0.md)). Next: 0.2.0
 
 ## Can start now
 
+- 413: ready, cleanup. 412 done 2027-01-01: `lohuwika live` waits the full 300 ms also after a slow look at the file. No ticket waited for it.
 - 392 done 2027-01-01: unit tests, positive and negative, for modules that had few or none. No ticket waited for it.
 - 393 to 397 done 2026-12-31: skipped corners of pulses, versions of libraries, digits of `calc`, a test that needed luck, a fuse that is hot
   at the start. 398: ready, needs Windows (200 runs of its test). 399: cleanup after 373, 389, 393 to 397.
