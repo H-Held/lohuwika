@@ -162,6 +162,105 @@ def change_over_plane(near):
     return board(items, 20, 10)
 
 
+def ends(x0, y0, x1, y1):
+    """Pads J1, J2 of SIG on F.Cu and J3, J4 of GND on B.Cu at the ends of a track."""
+    back = '"B.Cu" "B.Mask"'
+    return [
+        pad("J1", x0, y0, "SIG"),
+        pad("J2", x1, y1, "SIG"),
+        pad("J3", x0, y0, "GND", back),
+        pad("J4", x1, y1, "GND", back),
+    ]
+
+
+def slotted(x0, x1):
+    """GND plane on B.Cu with a slot from x0 to x1, closed only at y = 1 to 3."""
+    return zone("GND", "B.Cu", [(1, 1, x0, 13), (x1, 1, 23, 13), (x0, 1, x1, 3)])
+
+
+def slot_overlap():
+    """Slot x = 11 to 13 under two tracks that overlap from x = 12 to 12.2."""
+    items = [
+        track(2.5, 7.5, 12.2, 7.5, 1, "SIG"),
+        track(12, 7.5, 21.5, 7.5, 1, "SIG"),
+        slotted(11, 13),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def slot_pad():
+    """Slot x = 10 to 14 with a pad TP1 of SIG in its middle, on the track."""
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 1, "SIG"),
+        slotted(10, 14),
+        pad("TP1", 12, 7.5, "SIG"),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def pad_clearance():
+    """Full GND plane with the clearance (11, 6.5) to (13, 8.5) of a plated pad TP1 of SIG."""
+    items = [
+        track(2.5, 7.5, 21.5, 7.5, 1, "SIG"),
+        zone("GND", "B.Cu", [(1, 1, 23, 6.5), (1, 8.5, 23, 13), (1, 6.5, 11, 8.5), (13, 6.5, 23, 8.5)]),
+        pad("TP1", 12, 7.5, "SIG", '"*.Cu" "*.Mask"', "thru_hole", 1, " (drill 0.5)"),
+    ]
+    return board(items + ends(2.5, 7.5, 21.5, 7.5), 24, 14, 0.4)
+
+
+def meander():
+    """Track SIG 0.5 mm with five legs 1.5 mm apart over a full GND plane."""
+    pts = [(2, 5), (4, 5)]
+    for k in range(4):
+        y = 8 if k % 2 == 0 else 2
+        pts += [(4 + 1.5 * k, y), (5.5 + 1.5 * k, y)]
+    pts += [(10, 5), (12, 5)]
+    items = [track(*a, *b, 0.5, "SIG") for a, b in zip(pts, pts[1:])]
+    return board(items + [zone("GND", "B.Cu", [(0, 0, 14, 10)])] + ends(2, 5, 12, 5), 14, 10, 0.4)
+
+
+def hairpin_slot():
+    """Track SIG out along y = 6 and back along y = 9, both over the slot x = 11 to 13."""
+    pts = [(2.5, 6), (21.5, 6), (21.5, 9), (2.5, 9)]
+    items = [track(*a, *b, 1, "SIG") for a, b in zip(pts, pts[1:])]
+    return board(items + [slotted(11, 13)] + ends(2.5, 6, 2.5, 9), 24, 14, 0.4)
+
+
+def ground_strap():
+    """Track SIG and 2 mm beside it a GND track on F.Cu, with a GND via to the full plane at each end."""
+    items = [
+        track(2.5, 7.5, 26.5, 7.5, 1, "SIG"),
+        track(2.5, 9.5, 26.5, 9.5, 1, "GND"),
+        via(2.5, 9.5, 1, 0.5, "GND"),
+        via(26.5, 9.5, 1, 0.5, "GND"),
+        zone("GND", "B.Cu", [(1, 1, 28, 15)]),
+    ]
+    return board(items + ends(2.5, 7.5, 26.5, 7.5), 29, 16, 1.6)
+
+
+def via_at_1mm():
+    """Signal via at y = 2.2 and GND via at y = 1.2: in floating point a little more than 1 mm."""
+    items = [
+        track(2.25, 2.2, 10.25, 2.2, 0.5, "SIG"),
+        via(10.25, 2.2, 0.5, 0.25, "SIG"),
+        track(10.25, 2.2, 18.25, 2.2, 0.5, "SIG", "B.Cu"),
+        via(10.25, 1.2, 0.4, 0.2, "GND"),
+        pad("J1", 2.25, 2.2, "SIG", size=0.5),
+        pad("J2", 18.25, 2.2, "SIG", '"B.Cu" "B.Mask"', size=0.5),
+    ]
+    return board(items, 20, 10)
+
+
+def island():
+    """GND plane with an island of VCC (no port) under 40 % of the track, x = 10 to 20."""
+    items = [
+        track(2.5, 7.5, 27.5, 7.5, 1, "SIG"),
+        zone("GND", "B.Cu", [(1, 1, 10, 13), (20, 1, 29, 13), (10, 1, 20, 4)]),
+        zone("VCC", "B.Cu", [(10, 5, 20, 13)]),
+    ]
+    return board(items + ends(2.5, 7.5, 27.5, 7.5), 30, 14, 0.4)
+
+
 BOARDS = {
     "line": line(),
     "slot_cross": slot_cross(),
@@ -176,6 +275,14 @@ BOARDS = {
     "return_vias": return_vias(),
     "change_other_via": change_over_plane("other"),
     "change_gnd_pad": change_over_plane("pad"),
+    "slot_overlap": slot_overlap(),
+    "slot_pad": slot_pad(),
+    "pad_clearance": pad_clearance(),
+    "meander": meander(),
+    "hairpin_slot": hairpin_slot(),
+    "ground_strap": ground_strap(),
+    "via_at_1mm": via_at_1mm(),
+    "island": island(),
 }
 
 if __name__ == "__main__":

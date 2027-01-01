@@ -24,6 +24,11 @@ pub const UNDER_MM: f64 = 2.0;
 /// ... or this many distances between track and reference layer, if that is more `(assumed)`:
 /// over a full plane the share within ±x is about `2/π · atan(x / distance)`, 80 % at 3.
 pub const UNDER_DISTANCES: f64 = 3.0;
+/// Clearance of a plane around a via or pad of another net, mm `(assumed)`: the default of KiCad.
+const CLEARANCE_MM: f64 = 0.5;
+/// Between parallel tracks with current a full plane carries less than the whole return current
+/// under each one. Below this share the check says nothing `(assumed)`.
+const LEAST_FULL_SHARE: f64 = 0.25;
 /// At a corner sharper than this (cosine of 30°) the cut across the track is not defined.
 const CORNER_COS: f64 = 0.866;
 /// A sample of a track is a return path interruption when less than this share of the track
@@ -213,6 +218,15 @@ fn reference_current(s: &Solved) -> f64 {
     s.ports.iter().map(|p| p.2.abs()).fold(0.0, f64::max)
 }
 
+/// Part of `d` in the direction `t`, and to the side of it.
+fn along(d: Pt, t: Pt) -> f64 {
+    d.0 * t.0 + d.1 * t.1
+}
+
+fn beside(d: Pt, t: Pt) -> f64 {
+    -d.0 * t.1 + d.1 * t.0
+}
+
 /// Segment currents by cell: to the next cell in x and in y.
 struct Lateral {
     right: Vec<C>,
@@ -234,18 +248,25 @@ impl Lateral {
     }
 
     /// Current in direction `t` over the line across the track at `p`, on layer `l`, at most
-    /// `reach` mm beside the centre line: the sum of the segments from one side of the line to
+    /// `reach` mm (negative side, positive side) beside the centre line: the sum of the segments from one side of the line to
     /// the other. By Kirchhoff's law exact in every direction when the line cuts all of a
-    /// conductor. `net`: only copper of this net.
-    fn across(&self, net: &Network, l: usize, p: Pt, t: Pt, reach: f64, only: Option<u32>) -> C {
+    /// conductor. `only`: only copper of this net.
+    fn across(
+        &self,
+        net: &Network,
+        l: usize,
+        (p, t): (Pt, Pt),
+        reach: (f64, f64),
+        only: Option<u32>,
+    ) -> C {
         let g = &net.grid;
-        let r = reach + g.h;
+        let r = reach.0.max(reach.1) + g.h;
         let (x0, y0) = g.cell_of((p.0 - r, p.1 - r));
         let (x1, y1) = g.cell_of((p.0 + r, p.1 + r));
         let place = |ix: usize, iy: usize| {
             let q = g.centre(ix, iy);
             let d = (q.0 - p.0, q.1 - p.1);
-            (d.0 * t.0 + d.1 * t.1, -d.0 * t.1 + d.1 * t.0)
+            (along(d, t), beside(d, t))
         };
         let mut sum = C::ZERO;
         for iy in y0..=y1 {
@@ -257,7 +278,8 @@ impl Lateral {
                 let (a, side) = place(ix, iy);
                 for (jx, jy, i) in [(ix + 1, iy, self.right[c]), (ix, iy + 1, self.down[c])] {
                     let (b, other) = place(jx, jy);
-                    if (a < 0.0) == (b < 0.0) || ((side + other) / 2.0).abs() > reach {
+                    let middle = (side + other) / 2.0;
+                    if (a < 0.0) == (b < 0.0) || middle < -reach.0 || middle > reach.1 {
                         continue;
                     }
                     if a < 0.0 {
@@ -286,9 +308,96 @@ struct Chain {
 
 type Node = (usize, String, i64, i64);
 
+/// End of a track: its place, the track, its node.
+type End<'a> = (Pt, usize, &'a Node);
+
+/// Free ends of tracks that lie on another track of the net and layer without a common end point.
+/// Two free ends within half the larger width of each other are one joint: the second node gets
+/// the name of the first. Any other one is a branch.
+fn joints(
+    board: &Board,
+    g: &Grid,
+    ends: &BTreeMap<Node, Vec<usize>>,
+) -> (BTreeMap<Node, Node>, BTreeSet<Node>) {
+    let mut free: BTreeMap<(usize, &str), Vec<End>> = BTreeMap::new();
+    for (n, list) in ends {
+        if let [k] = list[..] {
+            let t = &board.tracks[k];
+            let p = if (um(t.start.0), um(t.start.1)) == (n.2, n.3) {
+                t.start
+            } else {
+                t.end
+            };
+            free.entry((n.0, n.1.as_str())).or_default().push((p, k, n));
+        }
+    }
+    let (mut same, mut branch) = (BTreeMap::new(), BTreeSet::new());
+    for ((l, name), list) in &free {
+        let mut near = Vec::new();
+        for (i, a) in list.iter().enumerate() {
+            for (j, b) in list.iter().enumerate().skip(i + 1) {
+                let half = board.tracks[a.1].width.max(board.tracks[b.1].width) / 2.0;
+                let d = geom::dist(a.0, b.0);
+                if a.1 != b.1 && d <= half {
+                    near.push((d, i, j));
+                }
+            }
+        }
+        near.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+        let mut joined = vec![false; list.len()];
+        for (_, i, j) in near {
+            if !joined[i] && !joined[j] {
+                (joined[i], joined[j]) = (true, true);
+                same.insert(list[j].2.clone(), list[i].2.clone());
+            }
+        }
+        let tracks: Vec<(usize, Vec<Pt>)> = board
+            .tracks
+            .iter()
+            .enumerate()
+            .filter(|(_, t)| t.net.as_deref().unwrap_or("") == *name)
+            .filter(|(_, t)| g.layer(&t.layer) == Some(*l))
+            .map(|(k, t)| {
+                let pts = crate::dc::raster::track_pieces(t.start, t.mid, t.end, g.h / 2.0);
+                (k, pts)
+            })
+            .collect();
+        for ((p, k, n), joined) in list.iter().zip(&joined) {
+            let on = |(o, pts): &(usize, Vec<Pt>)| {
+                let (half, t) = (board.tracks[*o].width / 2.0, &board.tracks[*k]);
+                // Not the next track of the chain: a wide one reaches over a short one.
+                let next = [t.start, t.end].iter().any(|e| {
+                    let place = (*l, (*name).to_owned(), um(e.0), um(e.1));
+                    ends[&place].contains(o)
+                });
+                o != k && !next && pts.windows(2).any(|w| distance(*p, w[0], w[1]) <= half)
+            };
+            if !joined && tracks.iter().any(on) {
+                branch.insert((*n).clone());
+            }
+        }
+    }
+    (same, branch)
+}
+
+/// Distance of `p` to the line from `a` to `b`.
+fn distance(p: Pt, a: Pt, b: Pt) -> f64 {
+    let (d, q) = ((b.0 - a.0, b.1 - a.1), (p.0 - a.0, p.1 - a.1));
+    let len2 = along(d, d);
+    let u = if len2 > 0.0 {
+        (along(q, d) / len2).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    geom::dist(p, (a.0 + u * d.0, a.1 + u * d.1))
+}
+
+fn um(v: f64) -> i64 {
+    (v * 1e3).round() as i64
+}
+
 /// Chains in the order of their first track, in the direction of that track.
 fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
-    let um = |v: f64| (v * 1e3).round() as i64;
     let net = |k: usize| board.tracks[k].net.clone().unwrap_or_default();
     let node = |k: usize, l: usize, p: Pt| -> Node { (l, net(k), um(p.0), um(p.1)) };
     let mut ends: BTreeMap<Node, Vec<usize>> = BTreeMap::new();
@@ -302,6 +411,15 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
             _ => used[k] = true,
         }
     }
+    let (same, touching) = joints(board, g, &ends);
+    for (from, to) in &same {
+        let list = ends.remove(from).unwrap_or_default();
+        ends.entry(to.clone()).or_default().extend(list);
+    }
+    let node = |k: usize, l: usize, p: Pt| -> Node {
+        let n = node(k, l, p);
+        same.get(&n).cloned().unwrap_or(n)
+    };
     let mut out = Vec::new();
     for k in 0..board.tracks.len() {
         if used[k] {
@@ -317,11 +435,12 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
             let mut at = if back { first.start } else { first.end };
             let mut list = Vec::new();
             loop {
-                let here = &ends[&node(k, l, at)];
+                let place = node(k, l, at);
+                let here = &ends[&place];
                 let next = here.iter().copied().find(|n| !used[*n]);
                 let (2, Some(n)) = (here.len(), next) else {
                     // One track: a free end. Two and none left: a closed loop.
-                    return (list, here.len() > 1);
+                    return (list, here.len() > 1 || touching.contains(&place));
                 };
                 used[n] = true;
                 let t = &board.tracks[n];
@@ -347,8 +466,12 @@ fn chains(board: &Board, g: &Grid) -> Vec<Chain> {
                 piece.reverse();
             }
             width.extend(std::iter::repeat(t.width).take(piece.len() - 1));
-            if !pts.is_empty() {
-                piece.remove(0);
+            if let Some(last) = pts.last_mut() {
+                // Ends of an overlap: the joint is in the middle.
+                let first = piece.remove(0);
+                if *last != first {
+                    *last = ((last.0 + first.0) / 2.0, (last.1 + first.1) / 2.0);
+                }
             }
             pts.extend(piece);
         }
@@ -375,8 +498,8 @@ struct Sample {
     corner: bool,
 }
 
-/// Points every `step` mm along `c`, and the length of it.
-fn samples(c: &Chain, step: f64) -> (Vec<Sample>, f64) {
+/// Points every `step` mm along `c`, and the distance of each of its points from its start.
+fn samples(c: &Chain, step: f64) -> (Vec<Sample>, Vec<f64>) {
     let mut start = vec![0.0];
     for w in c.pts.windows(2) {
         start.push(start[start.len() - 1] + geom::dist(w[0], w[1]));
@@ -401,7 +524,7 @@ fn samples(c: &Chain, step: f64) -> (Vec<Sample>, f64) {
     loop {
         let s = step * f64::from(n);
         if s > total + 1e-9 {
-            return (out, total);
+            return (out, start);
         }
         n += 1;
         while k + 1 < dirs.len() && (start[k + 1] < s || dirs[k].is_none()) {
@@ -426,17 +549,135 @@ fn net_name(net: &Network, c: usize) -> &str {
         .map_or("", String::as_str)
 }
 
-/// Vias and pads of a net: centre and half of the larger size.
-fn own_lands(board: &Board, name: &str) -> Vec<(Pt, f64)> {
+/// Vias and pads of a net on a layer: centre and half of the larger size.
+fn own_lands(board: &Board, g: &Grid, name: &str, layer: usize) -> Vec<(Pt, f64)> {
     let is = |n: &Option<String>| n.as_deref().unwrap_or("") == name;
     let vias = board.vias.iter().filter(|v| is(&v.net));
     let pads = board.footprints.iter().flat_map(|f| &f.pads);
-    vias.map(|v| (v.pos, v.size / 2.0))
+    vias.filter(|v| crate::dc::via_span(g, &v.layers).contains(&layer))
+        .map(|v| (v.pos, v.size / 2.0))
         .chain(
             pads.filter(|p| is(&p.net))
+                .filter(|p| crate::dc::raster::resolve_layers(g, &p.layers).contains(&layer))
                 .map(|p| (p.pos, p.size.0.max(p.size.1) / 2.0)),
         )
         .collect()
+}
+
+/// A chain with its samples and the current through it at each one.
+struct Route {
+    chain: Chain,
+    start: Vec<f64>,
+    smp: Vec<Sample>,
+    current: Vec<C>,
+}
+
+fn routes(board: &Board, net: &Network, lateral: &Lateral) -> Vec<Route> {
+    let g = &net.grid;
+    chains(board, g)
+        .into_iter()
+        .map(|chain| {
+            let (smp, start) = samples(&chain, g.h);
+            let own = net.nets.iter().position(|n| *n == chain.net);
+            let own = own.map(|n| n as u32);
+            let current = smp
+                .iter()
+                .map(|q| {
+                    let half = q.width / 2.0 + g.h;
+                    lateral.across(net, chain.layer, (q.pos, q.dir), (half, half), own)
+                })
+                .collect();
+            Route {
+                chain,
+                start,
+                smp,
+                current,
+            }
+        })
+        .collect()
+}
+
+/// Other tracks on the layer of `q` over the line across it, at most `reach` mm beside it: place
+/// beside `q`, current in its direction. Also another leg of the own chain. Only currents of at least
+/// `least`. `None`: one of them turns or ends at the line.
+fn neighbours(
+    all: &[Route],
+    own: usize,
+    q: &Sample,
+    reach: f64,
+    step: f64,
+    least: f64,
+) -> Option<Vec<(f64, C)>> {
+    let mut out = Vec::new();
+    for (k, r) in all.iter().enumerate() {
+        if r.chain.layer != all[own].chain.layer || r.smp.is_empty() {
+            continue;
+        }
+        let from = |p: Pt| (p.0 - q.pos.0, p.1 - q.pos.1);
+        let here = |s: f64| k == own && (s - q.s).abs() < q.width / 2.0 + step;
+        let last = r.smp.len() - 1;
+        for (j, e) in r.smp.iter().enumerate() {
+            let d = from(e.pos);
+            if (e.corner || j == 0 || j == last)
+                && !here(e.s)
+                && along(d, q.dir).abs() < step
+                && beside(d, q.dir).abs() <= reach
+                && r.current[j].abs() >= least
+            {
+                return None;
+            }
+        }
+        for (j, w) in r.chain.pts.windows(2).enumerate() {
+            let (a, b) = (from(w[0]), from(w[1]));
+            let (u, v) = (along(a, q.dir), along(b, q.dir));
+            if (u < 0.0) == (v < 0.0) {
+                continue;
+            }
+            let part = u / (u - v);
+            let x = beside(a, q.dir) * (1.0 - part) + beside(b, q.dir) * part;
+            let s = r.start[j] + part * (r.start[j + 1] - r.start[j]);
+            let i = r.current[((s / step).round() as usize).min(last)];
+            if !here(s) && x.abs() <= reach && i.abs() >= least {
+                out.push((x, if u < 0.0 { i } else { C::ZERO - i }));
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Where the return current of a track with the current `i` is looked for between its
+/// `neighbours`, and the share of it that a full plane at `distance` mm carries there, at most 1:
+/// each side to the middle between the two tracks. `None`: too close for the grid or for a
+/// statement.
+fn window(
+    i: C,
+    neighbours: &[(f64, C)],
+    reach: f64,
+    distance: f64,
+    step: f64,
+) -> Option<((f64, f64), f64)> {
+    if neighbours.is_empty() {
+        return Some(((reach, reach), 1.0));
+    }
+    let side = |sign: f64| {
+        let on = neighbours.iter().map(|(x, _)| x * sign);
+        on.filter(|x| *x >= 0.0).fold(reach, |r, x| r.min(x / 2.0))
+    };
+    let (low, high) = (side(-1.0), side(1.0));
+    if low < step || high < step {
+        return None;
+    }
+    // Current density in a full plane under a line current at x: I/π · d / (d² + (x' − x)²).
+    let under = |x: f64| {
+        let to = |edge: f64| geom::atan2(edge - x, distance);
+        (to(high) - to(-low)) / std::f64::consts::PI
+    };
+    let others = neighbours.iter().map(|(x, o)| {
+        let same = (*o * C::new(i.re, -i.im)).re / i.norm_sqr();
+        same * under(*x)
+    });
+    let full = (under(0.0) + others.sum::<f64>()).min(1.0);
+    (full >= LEAST_FULL_SHARE).then_some(((low, high), full))
 }
 
 /// Runs of consecutive `true` entries: (first, last).
@@ -482,9 +723,17 @@ fn hotspots(
         let lateral = Lateral::new(net, &s.current);
         // Filled nets under tracks with current: the return nets.
         let mut planes: BTreeSet<&str> = BTreeSet::new();
-        for t in chains(board, g) {
+        let all = routes(board, net, &lateral);
+        for (own, r) in all.iter().enumerate() {
+            let (t, smp, current) = (&r.chain, &r.smp, &r.current);
             let (lt, name) = (t.layer, t.net.as_str());
-            let (smp, total) = samples(&t, g.h);
+            let carry: Vec<bool> = current
+                .iter()
+                .map(|i| i.abs() >= SIGNAL_SHARE * i_ref)
+                .collect();
+            if !carry.contains(&true) {
+                continue;
+            }
             let cell = |l: usize, p: Pt| {
                 let (ix, iy) = g.cell_of(p);
                 g.index(l, ix, iy)
@@ -504,38 +753,12 @@ fn hotspots(
             };
             let distance = (net.depth[lr] - net.depth[lt]).abs() * 1e3;
             let reach = UNDER_MM.max(UNDER_DISTANCES * distance);
-            let own = net.nets.iter().position(|n| n == name).map(|n| n as u32);
-            let mut carry = Vec::with_capacity(smp.len());
-            let mut under = Vec::with_capacity(smp.len());
-            let mut share = Vec::with_capacity(smp.len());
-            let mut current = Vec::with_capacity(smp.len());
-            for q in &smp {
-                let i_t = lateral.across(net, lt, q.pos, q.dir, q.width / 2.0 + g.h, own);
-                let mut i_r = C::ZERO;
-                for l in (0..g.layers.len()).filter(|l| *l != lt) {
-                    i_r += lateral.across(net, l, q.pos, q.dir, reach, None);
-                }
-                let it2 = i_t.norm_sqr();
-                carry.push(i_t.abs() >= SIGNAL_SHARE * i_ref);
-                under.push(copper(lr, q.pos));
-                // Share of the track current that flows back under it (opposite direction).
-                let back = i_r * C::new(i_t.re, -i_t.im);
-                share.push(if it2 > 0.0 { -back.re / it2 } else { 0.0 });
-                current.push(i_t.abs());
-            }
-            if !carry.contains(&true) {
-                continue;
-            }
+            let under: Vec<bool> = smp.iter().map(|q| copper(lr, q.pos)).collect();
             // The net of the reference layer: most samples; filled zones only are a plane.
             let mut count: BTreeMap<&str, usize> = BTreeMap::new();
-            let mut solved = 0;
             for q in smp.iter().filter(|q| copper(lr, q.pos)) {
-                let c = cell(lr, q.pos);
-                *count.entry(net_name(net, c)).or_default() += 1;
-                let n = net.cell_node[c];
-                solved += usize::from(n != usize::MAX && net.solved[n]);
+                *count.entry(net_name(net, cell(lr, q.pos))).or_default() += 1;
             }
-            let all: usize = count.values().sum();
             let plane = count
                 .iter()
                 .max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
@@ -544,19 +767,26 @@ fn hotspots(
                 let of = |z: &crate::board::Zone| z.net.as_deref().unwrap_or("") == n;
                 board.zones.iter().any(|z| !z.rule_area && of(z))
             };
-            if plane != name && zone(plane) {
+            if plane == name {
+                // Beside its own plane a track carries a part of the same current.
+                continue;
+            }
+            if zone(plane) {
                 planes.insert(plane);
             }
             // Slot crossing: no copper under the track between copper before and after. A gap
             // around a via or pad of the own net is its clearance.
-            let lands: Vec<(Pt, f64)> = own_lands(board, name);
+            let lands = own_lands(board, g, name, lr);
             let gaps: Vec<bool> = under.iter().map(|u| !u).collect();
             for (a, b) in runs(&gaps) {
                 if a == 0 || b + 1 == smp.len() || !(a..=b).any(|k| carry[k]) {
                     continue;
                 }
-                let inside = |p: Pt, r: f64| (a..=b).any(|k| geom::dist(smp[k].pos, p) <= r);
-                if lands.iter().any(|(p, r)| inside(*p, r.max(g.h))) {
+                let clear = |q: &Sample| {
+                    let of = |r: f64| r + CLEARANCE_MM + g.h / 2.0;
+                    lands.iter().any(|(p, r)| geom::dist(q.pos, *p) <= of(*r))
+                };
+                if smp[a..=b].iter().all(clear) {
                     continue;
                 }
                 let m = (a + b) / 2;
@@ -568,21 +798,15 @@ fn hotspots(
                     ("plane_layer", J::str(&g.layers[lr])),
                     ("plane_net", J::Str(before)),
                     ("gap_mm", J::Num((b - a + 1) as f64 * g.h)),
-                    ("track_current_ma", J::Num(current[m] * 1e3)),
+                    ("track_current_ma", J::Num(current[m].abs() * 1e3)),
                 ];
                 items.extend(at(smp[m].pos));
                 slots.push(object(items));
             }
-            if 2 * solved < all {
-                idle.insert(format!(
-                    "no port on the copper of net '{plane}' on {} under track(s) of net \
-                     '{name}': its current is not calculated, return path not checked",
-                    g.layers[lr]
-                ));
-                continue;
-            }
             // Return path interruption: copper under the track, but the current does not follow.
             // Not where the current enters or leaves: free ends, pads and vias of the net.
+            let lands = own_lands(board, g, name, lt);
+            let total = r.start[r.start.len() - 1];
             let inner = |q: &Sample| {
                 (t.branch.0 || q.s >= reach - 1e-9)
                     && (t.branch.1 || total - q.s >= reach - 1e-9)
@@ -590,15 +814,41 @@ fn hotspots(
                         .iter()
                         .all(|(p, _)| geom::dist(*p, q.pos) >= reach - 1e-9)
             };
-            let weak: Vec<bool> = (0..smp.len())
-                .map(|k| {
-                    carry[k]
-                        && under[k]
-                        && share[k] < RETURN_SHARE
-                        && !smp[k].corner
-                        && inner(&smp[k])
-                })
-                .collect();
+            let mut share = vec![0.0; smp.len()];
+            let mut weak = vec![false; smp.len()];
+            for (k, q) in smp.iter().enumerate() {
+                if !carry[k] || !under[k] {
+                    continue;
+                }
+                let c = cell(lr, q.pos);
+                let n = net.cell_node[c];
+                if n == usize::MAX || !net.solved[n] {
+                    idle.insert(format!(
+                        "no port on the copper of net '{}' on {} under track(s) of net \
+                         '{name}': its current is not calculated, return path not checked",
+                        net_name(net, c),
+                        g.layers[lr]
+                    ));
+                    continue;
+                }
+                if q.corner || !inner(q) {
+                    continue;
+                }
+                let i_t = current[k];
+                let near = neighbours(&all, own, q, 2.0 * reach, g.h, SIGNAL_SHARE * i_ref);
+                let place = near.and_then(|n| window(i_t, &n, reach, distance, g.h));
+                let Some((sides, full)) = place else {
+                    continue;
+                };
+                let mut i_r = C::ZERO;
+                for l in (0..g.layers.len()).filter(|l| *l != lt) {
+                    i_r += lateral.across(net, l, (q.pos, q.dir), sides, None);
+                }
+                // Share of the track current that flows back under it (opposite direction).
+                let back = i_r * C::new(i_t.re, -i_t.im);
+                share[k] = -back.re / i_t.norm_sqr();
+                weak[k] = share[k] < RETURN_SHARE * full;
+            }
             for (a, b) in runs(&weak) {
                 let m = (a..=b)
                     .min_by(|x, y| share[*x].total_cmp(&share[*y]).then(x.cmp(y)))
@@ -610,7 +860,7 @@ fn hotspots(
                     ("plane_layer", J::str(&g.layers[lr])),
                     ("return_share", J::Num(share[m])),
                     ("length_mm", J::Num((b - a + 1) as f64 * g.h)),
-                    ("track_current_ma", J::Num(current[m] * 1e3)),
+                    ("track_current_ma", J::Num(current[m].abs() * 1e3)),
                 ];
                 items.extend(at(smp[m].pos));
                 returns.push(object(items));
@@ -658,7 +908,7 @@ fn hotspots(
                 })
                 .map(|(p, _, _)| geom::dist(p, v.pos))
                 .fold(f64::INFINITY, f64::min);
-            if nearest <= RETURN_VIA_MM {
+            if nearest <= RETURN_VIA_MM + 1e-9 {
                 continue;
             }
             let mut items = vec![
@@ -822,6 +1072,64 @@ mod tests {
         assert!((v.0 + 1.0).abs() < 1e-9 && v.1.abs() < 1e-12, "{v:?}");
     }
 
+    /// Opposite currents 1.5 mm to both sides, plane 0.4 mm away: by the image of a line current
+    /// the plane carries 2/π·atan(0.75/0.4) − 2·(atan(2.25/0.4) − atan(0.75/0.4))/π = 0.488.
+    #[test]
+    fn window_between_neighbours() {
+        let (i, back) = (C::new(0.0, 2.0), C::new(0.0, -2.0));
+        assert_eq!(window(i, &[], 2.0, 0.4, 0.5), Some(((2.0, 2.0), 1.0)));
+        let both = [(-1.5, back), (1.5, back)];
+        let (sides, full) = window(i, &both, 2.0, 0.4, 0.5).expect("window");
+        assert_eq!(sides, (0.75, 0.75));
+        assert!((full - 0.488).abs() < 1e-3, "{full}");
+        // One side only; the same direction adds, at most the whole current.
+        let (sides, full) = window(i, &[(1.5, i)], 2.0, 0.4, 0.5).expect("window");
+        assert_eq!(sides, (2.0, 0.75));
+        assert!(full > 0.488 && full <= 1.0, "{full}");
+        // Closer than two grid steps; so far away that little is left for the plane.
+        assert_eq!(window(i, &[(0.9, back)], 2.0, 0.4, 0.5), None);
+        assert_eq!(window(i, &both, 2.0, 1.6, 0.5), None);
+    }
+
+    /// An end on the middle of another track is a branch there, no joint; beside it a free end.
+    #[test]
+    fn ends_on_another_track() {
+        let track = |start: Pt, end: Pt| crate::board::Track {
+            start,
+            end,
+            mid: None,
+            width: 1.0,
+            layer: "F.Cu".to_owned(),
+            net: Some("A".to_owned()),
+        };
+        let g = Grid {
+            origin: (0.0, 0.0),
+            h: 1.0,
+            nx: 20,
+            ny: 20,
+            layers: vec!["F.Cu".to_owned()],
+            thickness_mm: vec![0.035],
+        };
+        let list = |tracks: Vec<crate::board::Track>| {
+            let board = Board {
+                tracks,
+                ..Board::default()
+            };
+            chains(&board, &g)
+        };
+        let through = track((0.0, 0.0), (10.0, 0.0));
+        let c = list(vec![through.clone(), track((5.0, 0.4), (5.0, 8.0))]);
+        assert_eq!(c.len(), 2);
+        assert_eq!((c[0].branch, c[1].branch), ((false, false), (true, false)));
+        let c = list(vec![through.clone(), track((5.0, 0.6), (5.0, 8.0))]);
+        assert_eq!(c[1].branch, (false, false));
+        // Overlap: one chain, the joint in the middle of the two ends.
+        let c = list(vec![through, track((9.6, 0.0), (15.0, 0.0))]);
+        assert_eq!((c.len(), c[0].pts.len()), (1, 3));
+        assert!(geom::dist(c[0].pts[1], (9.8, 0.0)) < 1e-12);
+        assert_eq!(c[0].branch, (false, false));
+    }
+
     /// Tracks out of order and against each other, other widths, an arc, a branch, a loop.
     #[test]
     fn chains_join_tracks_end_to_end() {
@@ -899,8 +1207,8 @@ mod tests {
             width: vec![1.0, 1.0, 2.0],
             branch: (false, false),
         };
-        let (s, total) = samples(&c, 1.0);
-        assert_eq!(total, 8.0);
+        let (s, start) = samples(&c, 1.0);
+        assert_eq!(start, [0.0, 1.5, 5.0, 8.0]);
         let x: Vec<Pt> = s.iter().map(|q| q.pos).collect();
         assert_eq!(x[..4], [(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0)]);
         assert_eq!(x[6..], [(5.0, 1.0), (5.0, 2.0), (5.0, 3.0)]);

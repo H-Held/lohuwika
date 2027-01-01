@@ -676,6 +676,11 @@ or `(Z)`. Rules: [docs/WORKFLOW.md](docs/WORKFLOW.md#versions).
 
 ### Fixed
 
+- `lohuwika layout field --freq` and `peec`, found by an independent review. Hotspots: tracks that overlap without a common end point are one
+  track (a slot under the joint was missed); only the clearance of a pad or via on the reference layer hides a gap; no false `return path`
+  over a full plane for the legs of a meander, for a ground track beside its plane and over copper without a port (warning); a return via
+  at exactly 1 mm counts. `peec`: an order above the number of independent currents is E1142 (the model got worse, up to 4 dB); two names of
+  one copper node are one pin; `--fmax` from 1e-3 to 1e15 Hz ([docs/api/layout.md](docs/api/layout.md), LoHuWiKa#414). (Z)
 - `lohuwika live`: the 300 ms in which a changed board must stay the same count from the end of the look that found the change. Before, they
   were too short by the time the program took to read the file (LoHuWiKa#412). (Z)
 - `[parasitics] capacitance = "full"`: a track whose net is not in the netlist, or is a coil, was skipped as if it were air. Now it is copper

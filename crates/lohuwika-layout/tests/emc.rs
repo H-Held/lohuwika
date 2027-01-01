@@ -588,19 +588,6 @@ fn c1_return_paths_maximum_under_the_trace() {
     assert!((y - 5.0).abs() <= limit("under_mm"), "maximum at y = {y}");
 }
 
-/// A plane without a slot on thick boards: the return spreads with the distance to the plane
-/// (share within ±x of the centre line about 2/π · atan(x / distance)), no interruption.
-#[test]
-fn plane_under_a_thick_board_has_no_return_path_hotspot() {
-    for board in ["plane_1mm6.kicad_pcb", "plane_3mm2.kicad_pcb"] {
-        let (doc, _) = Run::new(board, PLANE, Some("1e7,1e8")).go();
-        for f in [1e7, 1e8] {
-            let back = hotspots(&doc, f, "return path");
-            assert!(back.is_empty(), "{board}: {back:?}");
-        }
-    }
-}
-
 /// The track of `slot_cross` in pieces of 1.9 mm: the same hotspots as in one piece.
 #[test]
 fn track_in_short_pieces_has_the_hotspots_of_one_piece() {
@@ -689,6 +676,75 @@ fn board_thickness_zero_is_the_default() {
     assert_eq!(run("0"), run("1.6"));
 }
 
+/// LoHuWiKa#414: tracks that overlap without a common end point are one track.
+#[test]
+fn slot_under_an_overlapping_joint_is_found() {
+    let (doc, _) = Run::new("slot_overlap.kicad_pcb", PLANE, Some("1e7")).go();
+    let slots = hotspots(&doc, 1e7, "slot crossing");
+    assert_eq!(slots.len(), 1, "{slots:?}");
+    assert!((11.0..=13.0).contains(&pos(slots[0]).0), "{}", slots[0]);
+    assert_eq!(num(&slots[0]["gap_mm"]), 2.0);
+    assert!(!hotspots(&doc, 1e7, "return path").is_empty());
+}
+
+/// LoHuWiKa#414: a pad on the track layer makes no clearance in the plane; a plated one does.
+#[test]
+fn only_the_clearance_of_a_pad_hides_a_gap() {
+    let slots = |board: &str| {
+        let (doc, _) = Run::new(board, PLANE, Some("1e7")).go();
+        hotspots(&doc, 1e7, "slot crossing").len()
+    };
+    assert_eq!(slots("slot_pad.kicad_pcb"), 1);
+    assert_eq!(slots("pad_clearance.kicad_pcb"), 0);
+}
+
+/// LoHuWiKa#414: a neighbour with current does not hide an interruption.
+#[test]
+fn hairpin_over_a_slot_has_hotspots_on_both_legs() {
+    let (doc, _) = Run::new("hairpin_slot.kicad_pcb", PLANE, Some("1e7")).go();
+    for kind in ["slot crossing", "return path"] {
+        let y: Vec<f64> = hotspots(&doc, 1e7, kind).iter().map(|h| pos(h).1).collect();
+        assert!(y.contains(&6.0) && y.contains(&9.0), "{kind}: {y:?}");
+    }
+    for h in hotspots(&doc, 1e7, "return path") {
+        assert!((pos(h).0 - 12.0).abs() <= 3.0, "{h}");
+    }
+}
+
+/// LoHuWiKa#414: a track of the plane net carries return current beside the plane.
+#[test]
+fn ground_track_over_its_own_plane_is_no_hotspot() {
+    let (doc, _) = Run::new("ground_strap.kicad_pcb", PLANE, Some("1e7")).go();
+    for kind in ["return path", "slot crossing", "layer change"] {
+        let l = hotspots(&doc, 1e7, kind);
+        assert!(l.iter().all(|h| h["net"] != "GND"), "{kind}: {l:?}");
+    }
+}
+
+/// LoHuWiKa#414: "within 1 mm" holds for a distance of 2.2 - 1.2 mm.
+#[test]
+fn return_via_at_exactly_1_mm_is_within_1_mm() {
+    let (doc, _) = Run::new("via_at_1mm.kicad_pcb", TWO_PADS, Some("1e7")).go();
+    let l = hotspots(&doc, 1e7, "layer change");
+    assert!(l.is_empty(), "{l:?}");
+}
+
+/// LoHuWiKa#414: copper without a port under a part of the track only.
+#[test]
+fn island_without_a_port_is_a_warning_and_no_hotspot() {
+    let (doc, _) = Run::new("island.kicad_pcb", PLANE, Some("1e7")).go();
+    for h in hotspots(&doc, 1e7, "return path") {
+        let x = pos(h).0;
+        assert!(!(10.0..20.0).contains(&x), "{h}");
+    }
+    let w = doc["warnings"].to_string();
+    assert_eq!(
+        w.matches("no port on the copper of net 'VCC'").count(),
+        1,
+        "{w}"
+    );
+}
+
 /// Release build, median of 3 runs: 2.03 s (three runs of the board).
 mod speed_medium {
     use super::*;
@@ -707,5 +763,32 @@ mod speed_medium {
         let jc = c.try_run().expect("c");
         assert_ne!(ja, jc);
         assert!(std::fs::read(c.html_path()).expect("c") != ha);
+    }
+
+    /// Release build, median of 3 runs: 13.8 s.
+    ///
+    /// A plane without a slot on thick boards: the return spreads with the distance to the plane
+    /// (share within ±x of the centre line about 2/π · atan(x / distance)), no interruption.
+    #[test]
+    fn plane_under_a_thick_board_has_no_return_path_hotspot() {
+        for board in ["plane_1mm6.kicad_pcb", "plane_3mm2.kicad_pcb"] {
+            let (doc, _) = Run::new(board, PLANE, Some("1e7,1e8")).go();
+            for f in [1e7, 1e8] {
+                let back = hotspots(&doc, f, "return path");
+                assert!(back.is_empty(), "{board}: {back:?}");
+            }
+        }
+    }
+
+    /// Release build, median of 3 runs: 2.1 s.
+    ///
+    /// LoHuWiKa#414: the return currents of the legs of a meander flow under their own leg in turn
+    /// to the left and to the right; over a full plane none is interrupted.
+    #[test]
+    fn meander_over_a_full_plane_has_no_return_path_hotspot() {
+        let cfg = PLANE.replace("peec_grid_mm = 1.0", "peec_grid_mm = 0.5");
+        let (doc, _) = Run::new("meander.kicad_pcb", &cfg, Some("1e7")).go();
+        let back = hotspots(&doc, 1e7, "return path");
+        assert!(back.is_empty(), "{back:?}");
     }
 }

@@ -40,6 +40,8 @@ use crate::{Direction, LayoutError, ToolOutput, EXIT_USAGE};
 
 /// Default of `--fmax` in Hz (R3).
 pub const DEFAULT_FMAX: f64 = 1e9;
+/// Allowed values of `--fmax` in Hz `(assumed)`: far beyond every board, and the grids stay finite.
+pub const FMAX_RANGE: std::ops::RangeInclusive<f64> = 1e-3..=1e15;
 /// Expansion points below `fmax`: one per decade down to `fmax · 10⁻⁶`.
 pub const SHIFT_DECADES: i32 = 6;
 /// Error grid (R3): 0 Hz and this many points per decade from `fmax · 10⁻⁶` to `fmax`.
@@ -445,8 +447,12 @@ impl Full {
                     // Projected before and after the orthogonalisation: the cancellation in it
                     // makes the rounding of Kirchhoff's law large otherwise.
                     if vi.add(kcl.project(self, &q[nn..])) {
-                        let v = vi.pop().unwrap_or_default();
-                        vi.add(kcl.project(self, &v));
+                        let v = kcl.project(self, &vi.pop().unwrap_or_default());
+                        // A unit vector that loses its length here was rounding: the basis has
+                        // every current that meets Kirchhoff's law already.
+                        if v.iter().map(|x| x * x).sum::<f64>() < 0.25 || !vi.add(v) {
+                            continue;
+                        }
                     }
                     if vi.len() == target {
                         return Ok(vi);
@@ -863,7 +869,7 @@ fn fmt_hz(f: f64) -> String {
 /// The network of the board with the ports of `text` (R1). Errors E1141, E1143, E0950 and those
 /// of `dc` pass through.
 pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, LayoutError> {
-    let list = ports(text, board, cfg)?;
+    let mut list = ports(text, board, cfg)?;
     let mut terminals: Vec<String> = Vec::new();
     for p in &list {
         for t in [&p.plus, &p.minus] {
@@ -903,6 +909,19 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
         .iter()
         .map(|p| (p.name.as_str(), p.node))
         .collect();
+    // Two names of one node (a source and its pad) are one terminal: the first name.
+    let first: BTreeMap<usize, String> = terminals
+        .iter()
+        .rev()
+        .map(|t| (term_node[t.as_str()], t.clone()))
+        .collect();
+    terminals.retain(|t| first[&term_node[t.as_str()]] == *t);
+    for p in &mut list {
+        for t in [&mut p.plus, &mut p.minus] {
+            let node = term_node[t.as_str()];
+            t.clone_from(&first[&node]);
+        }
+    }
     // Compact numbers of the kept nodes, copper parts by union-find.
     let mut compact = vec![NO; net.nodes];
     let mut kept = 0;
@@ -940,12 +959,15 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
     let mut tied: Vec<usize> = (0..kept).collect();
     for p in &list {
         let (a, b) = (node_of(&p.plus), node_of(&p.minus));
+        // The names as given, for the messages.
+        let (plus, minus) = p.name.split_once(':').unwrap_or((&p.plus, &p.minus));
+        let (plus, minus) = (plus.trim(), minus.trim());
         if a == b {
             return Err(LayoutError::input(
                 "E1143",
                 format!(
                     "port '{}': '{}' and '{}' are the same copper node",
-                    p.name, p.plus, p.minus
+                    p.name, plus, minus
                 ),
             ));
         }
@@ -970,7 +992,7 @@ pub fn full_network(board: &Board, cfg: &Config, text: &str) -> Result<Full, Lay
                 "E1143",
                 format!(
                     "port '{}': '{}' and '{}' are not connected by copper",
-                    p.name, p.plus, p.minus
+                    p.name, plus, minus
                 ),
             ));
         }
@@ -1166,7 +1188,12 @@ pub fn run(board: &Board, cfg: &Config, req: &Request) -> Result<ToolOutput, Lay
     let fmax = match req.fmax {
         None => DEFAULT_FMAX,
         Some(t) => match t.trim().parse::<f64>() {
-            Ok(f) if f.is_finite() && f > 0.0 => f,
+            Ok(f) if FMAX_RANGE.contains(&f) => f,
+            Ok(f) if f.is_finite() && f > 0.0 => {
+                return Err(usage(format!(
+                    "--fmax must be from 1e-3 Hz to 1e15 Hz, got '{t}'"
+                )))
+            }
             _ => {
                 return Err(usage(format!(
                     "--fmax must be a frequency above 0 Hz, got '{t}'"

@@ -92,6 +92,14 @@ Written by `python3 make_emc.py` as text (helpers of `make_peec.py`); not opened
 | `return_vias` | `slot_plain` with the GND pads J3, J4 on F.Cu at y = 9.5, each with a GND track to a GND via at y = 11.5 |
 | `change_other_via` | `layer_change` plus a GND plane on B.Cu (1, 1) to (9, 9) and a via of net OTHER 0.5 mm from the signal via |
 | `change_gnd_pad` | the same with a plated GND pad J5 0.9 mm from the signal via instead |
+| `slot_overlap` | slot x = 11 to 13 mm as `slot_cross`, under two tracks that overlap from x = 12 to 12.2 |
+| `slot_pad` | slot x = 10 to 14 mm with a pad TP1 of SIG on F.Cu in its middle |
+| `pad_clearance` | full GND plane with the clearance of a plated pad TP1 of SIG at (12, 7.5), 2 x 2 mm |
+| `meander` | track SIG 0.5 mm with five legs 1.5 mm apart over a full GND plane |
+| `hairpin_slot` | track SIG out along y = 6 and back along y = 9 over the slot x = 11 to 13 |
+| `ground_strap` | track SIG and a GND track 2 mm beside it, with a GND via to the full plane at each end; 1.6 mm board |
+| `via_at_1mm` | as `layer_change_gnd`, signal via at y = 2.2, GND via at y = 1.2 |
+| `island` | GND plane with an island of net VCC from x = 10 to 20 under the track |
 
 ## strip.kicad_pcb, fan_sym.kicad_pcb, fan_asym.kicad_pcb (LoHuWiKa#036)
 

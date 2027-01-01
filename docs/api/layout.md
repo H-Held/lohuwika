@@ -61,7 +61,7 @@ lohuwika layout scenario <file.toml> [--out <dir>]
 | `--netlist <file>` | `coil` only: write one subcircuit per coil ([below](#netlist-file---netlist)) |
 | `--reduce <order>` | `peec` only, needed: number of current states of the reduced model, at least the number of ports, below the number of segments ([below](#tool-peec-reduced-model-of-the-board-network-prima-lohuwika080)) |
 | `--ports <plus>:<minus>,...` | `peec` only, needed: the ports, each two terminals (pad `REF.PAD` or name of a `[[dc_source]]` or `[[dc_sink]]`) |
-| `--fmax <Hz>` | `peec` only: upper frequency of the model, above 0; default 1e9 |
+| `--fmax <Hz>` | `peec` only: upper frequency of the model, 1e-3 to 1e15; default 1e9 |
 | `-o <model.cir>` | `peec` only, needed: file for the SPICE subcircuit |
 
 With `--trace <dir>` (LoHuWiKa#045) the call is recorded as tool `layout <tool>`
@@ -86,7 +86,7 @@ Errors go to standard error, one line, exact text:
 | E0703 | `error E0703: unknown <kind> '<name>'`, kind `pad`, `net`, `ref`, `group`, `entry` |
 | E0704 | `error E0704: no baseline at '<path>'; run with --save-baseline first` |
 | E0705 | `error E0705: cannot read config '<path>': <reason>` or `error E0705: invalid config <file>:<line>: <problem>` (syntax, type, missing or duplicate name); `error E0705: cannot write config '<path>': <reason>` (`--save-config`) |
-| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --freq is an option of the tools hf and field, not '<tool>'`, `error E0706: hf needs --freq <list>`, `error E0706: --suggest does not work with --compare or --save-baseline`; exit 2, `thermal`: `--t-end, --steady, --csv and --png-every are options of the tool thermal, not '<tool>'`, `thermal needs --t-end <s> or --steady`, `<option> must be a number > 0`, `--png-every <s> and --png-dir <dir> need each other`, `--png-every needs --t-end <s>`; exit 2, `peec`: `--reduce, --ports, --fmax and -o are options of the tool peec, not '<tool>'`, `peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>` |
+| E0706 | `error E0706: unknown layout tool '<tool>' (tools: info, dc, field, crossings, kelvin, loops, decoupling, stray, hf, thermal, coil, peec)`; exit 2: `error E0706: --loss-out and --png are options of the tool dc, not 'info'`, `error E0706: --loss-out is an option of the tool dc, not 'field'`, `error E0706: --view and --ref-net are options of the tool field, not '<tool>'`, `error E0706: --png is an option of the tool dc; field writes one image per layer with --png-dir <dir>`, `error E0706: --png-dir is an option of the tool field, not '<tool>'`, `error E0706: --ipc-check is an option of the tool dc, not '<tool>'`, `error E0706: --suggest is an option of the tools kelvin and loops, not '<tool>'`, `error E0706: --dc is an option of the tool kelvin, not '<tool>'`, `error E0706: --suggest does not work with --dc`, `error E0706: --sim and --nets are options of the tool loops, not '<tool>'`, `error E0706: --suggest needs --nets <n1,n2,...>`, `error E0706: --nets needs --suggest`, `error E0706: --assign and --save-config are options of the tool decoupling, not '<tool>'`, `error E0706: --save-config needs --assign <CAP:IC,...>`, `error E0706: --assign does not work with --group`, `error E0706: --victims is an option of the tool stray, not '<tool>'`, `error E0706: --freq is an option of the tools hf and field, not '<tool>'`, `error E0706: hf needs --freq <list>`, `error E0706: --suggest does not work with --compare or --save-baseline`; exit 2, `thermal`: `--t-end, --steady, --csv and --png-every are options of the tool thermal, not '<tool>'`, `thermal needs --t-end <s> or --steady`, `<option> must be a number > 0`, `--png-every <s> and --png-dir <dir> need each other`, `--png-every needs --t-end <s>`; exit 2, `peec`: `--reduce, --ports, --fmax and -o are options of the tool peec, not '<tool>'`, `peec needs --reduce <order>, --ports <plus>:<minus>,... and -o <model.cir>`, `--fmax must be from 1e-3 Hz to 1e15 Hz, got '<text>'` |
 | E0707 | `error E0707: baseline '<path>' is not valid JSON: <reason>` |
 | E0708 | `error E0708: cannot write baseline '<path>': <reason>` |
 | E0709 | `error E0709: baseline '<path>' belongs to board '<a>', not '<b>'; delete the file if the board was renamed` (`--save-baseline`, `--compare`) |
@@ -633,7 +633,7 @@ Network:
 - Each port is a pair of terminals: a pad `REF.PAD` or the name of a `[[dc_source]]`/`[[dc_sink]]`
   area. Port current flows into `plus` and out of `minus`. Both ends must be different copper nodes
   on the same piece of copper. A port that closes a loop with the ports before it (`A:B,B:A`) is
-  E1143. Two ports on one piece of copper without a common terminal (`A:B,C:D`): the model keeps
+  E1143. Two names of one copper node (a source and its pad) are one pin with the first name. Two ports on one piece of copper without a common terminal (`A:B,C:D`): the model keeps
   their coupling, but no connection between them; one warning. The `[[dc_source]]`/`[[dc_sink]]` currents are not used.
 - The size guard counts the factors of all shifts in use (up to 8, one per `ports` states), as
   they stay in memory.
@@ -645,7 +645,8 @@ Reduction (multipoint PRIMA, split congruence as in SPRIM):
 - Block Arnoldi at 7 shifts: `s = 0` and `2π·fmax·10⁻ᵏ`, `k = 0..6`, in turn. Only the current
   parts are kept; each is projected onto the currents that meet Kirchhoff's law at all nodes that
   are not ports or parts (orthogonal projection, twice), then orthogonalised (Gram-Schmidt, twice,
-  deflation below 10⁻¹⁰).
+  deflation below 10⁻¹⁰). There are as many independent currents as segments minus nodes that are
+  not ports or parts; a higher order is E1142.
 - Voltage basis: the port and part nodes. Congruence with `diag(W, V)` keeps passivity and the
   first moments at every shift. `--reduce` = number of current states; the model has
   `node_voltages + order` states. Network size (E1140) = number of segments.
@@ -744,12 +745,12 @@ Gaps, slots and layer changes without a return via force large loops.
 
 Hotspots per frequency (R4). "Carries current": at least 10 % of the largest port current
 (assumed). Connected tracks of one net on one layer count as one track, up to a branch or a free
-end. Samples every grid step along it.
+end; ends that overlap within half a width are connected. Samples every grid step along it.
 
 | `kind` | When | Fields |
 |---|---|---|
-| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back under it on the other layers. "Under it": within 2 mm of the centre line, or within 3 times the distance to the reference layer if that is more (assumed; over a full plane the share within ±x is about 2/π · atan(x / distance)). Not closer than that to a free end, pad or via of the net, and not at a corner. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
-| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after; not the clearance of a via or pad of the net. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `return path` | The track carries current, the reference layer has copper under it, but less than 50 % of the track current (assumed) flows back under it on the other layers. "Under it": within 2 mm of the centre line, or within 3 times the distance to the reference layer if that is more (assumed; over a full plane the share within ±x is about 2/π · atan(x / distance)). Not closer than that to a free end, pad or via of the net on this layer, and not at a corner. One entry per run of samples, at the lowest share | `layer`, `net`, `plane_layer`, `return_share`, `length_mm`, `track_current_ma`, `x_mm`, `y_mm` |
+| `slot crossing` | The track carries current over a gap of the reference layer: no copper under the samples, copper before and after; not the clearance (land and 0.5 mm, assumed) of a via or pad of the net on the reference layer. At the middle of the gap | `layer`, `net`, `plane_layer`, `plane_net`, `gap_mm`, `track_current_ma`, `x_mm`, `y_mm` |
 | `layer change` | A via barrel carries current, and no via or plated pad of a return net that spans the same layers is within 1 mm (centre to centre). Return nets: the nets of filled zones that are the reference of a track with current; without one, every other net. Vias of a return net give no entry | `via`, `net`, `from_layer`, `to_layer`, `current_ma`, `nearest_return_via_mm` (`null`: none), `x_mm`, `y_mm` |
 | `near field` | Local maximum of `|H|` (above its 8 neighbours, not on the border, at least 1 % of the largest), at least 1 mm and 2 cells apart; at most 10, largest first | `h_a_m`, `x_mm`, `y_mm` |
 
@@ -757,11 +758,18 @@ Reference layer of a track: the nearest other copper layer with copper under at 
 samples. A track without one gets no `return path` or `slot crossing` entry. A current at a sample
 is the sum of the segment currents over the line across the track; the return share is
 `−Re(I_back · conj(I_track)) / |I_track|²`. Reference copper without a port has no calculated
-current: one warning, no `return path` entry.
+current: one warning, no `return path` entry over it. A track over a plane of its own net gets no
+entry: it carries a part of the same current.
+
+Parallel tracks with current on the layer (also the legs of a meander): each side of the window ends
+in the middle between two tracks, and the limit is 50 % of the share that a full plane carries there
+(image of line currents). Not checked: neighbours closer than two grid steps, or where this share is
+below 25 % (assumed), and samples beside a corner or an end of a neighbour.
 
 Limits: the current inside pads, via lands and areas is not in the near field (one node each, no
 segments) and not in the return share. Copper beside the track on its own layer does not count as
-return path. Maxima of |H| on the border of the grid are not listed.
+return path. Maxima of |H| on the border of the grid are not listed. A gap of the plane exactly at a branch of the
+track gives no `slot crossing`.
 
 Results: key `hf` (units mA, A/mm², A/m, mm):
 

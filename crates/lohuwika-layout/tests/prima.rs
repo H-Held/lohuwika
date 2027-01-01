@@ -477,3 +477,56 @@ fn size_guard_counts_every_kept_factor() {
     let e = f.reduce(40, 1e9).expect_err("error");
     assert_eq!(e.code, "E0950");
 }
+
+/// LoHuWiKa#414: 126 segments, 83 unknown nodes, 2 of them ports: 126 - 83 + 2 = 45 independent
+/// currents meet Kirchhoff's law. Order 45 is exact, there is no 46th state.
+#[test]
+fn orders_above_the_independent_currents_are_e1142() {
+    let v = Case::new(BOARD, CONFIG, "45", PORTS).json();
+    let e = num(&v["results"]["max_error_db"]);
+    assert!(e < 0.01, "{e} dB");
+    for order in ["46", "50", "59"] {
+        let e = Case::new(BOARD, CONFIG, order, PORTS).error();
+        assert_eq!(
+            (e.code, e.message.as_str()),
+            (
+                "E1142",
+                "reduction failed at order 45: Krylov space exhausted (all new vectors deflated)"
+            )
+        );
+    }
+}
+
+/// LoHuWiKa#414: a source on a pad and the pad itself are one copper node, so one pin.
+#[test]
+fn two_names_of_one_node_are_one_pin() {
+    let cfg = format!(
+        "{CONFIG}\n[[dc_source]]\nname = \"VIN\"\npad = \"J1.1\"\ncurrent = 1.0\n\n\
+         [[dc_sink]]\nname = \"OUT\"\npad = \"J2.1\"\n"
+    );
+    let v = Case::new(BOARD, &cfg, "10", "VIN:J2.1,J1.1:J3.1").json();
+    let r = &v["results"]["reduced"];
+    assert_eq!(r["pins"], serde_json::json!(["p_VIN", "p_J2_1", "p_J3_1"]));
+    assert_eq!(r["ports"][1]["name"], "J1.1:J3.1");
+    assert_eq!(r["ports"][1]["plus_pin"], "p_VIN");
+    let e = Case::new(BOARD, &cfg, "10", "VIN:J1.1").error();
+    assert_eq!(
+        e.message,
+        "port 'VIN:J1.1': 'VIN' and 'J1.1' are the same copper node"
+    );
+}
+
+/// LoHuWiKa#414: a frequency near the smallest number of the machine made an endless grid.
+#[test]
+fn fmax_outside_its_range_is_a_usage_error() {
+    for value in ["1e-320", "1e-4", "1e16", "1e300"] {
+        let mut case = Case::new(BOARD, CONFIG, "20", PORTS);
+        case.opts.fmax = Some(value.to_owned());
+        let e = case.error();
+        assert_eq!((e.code, e.exit), ("E0706", 2));
+        assert_eq!(
+            e.message,
+            format!("--fmax must be from 1e-3 Hz to 1e15 Hz, got '{value}'")
+        );
+    }
+}
